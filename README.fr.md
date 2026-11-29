@@ -1,0 +1,78 @@
+# SayaBar
+
+[English](README.md) · **Français**
+
+Un plugin [Dalamud](https://github.com/goatcorp/Dalamud) (API 15) pour **Final Fantasy XIV** qui te donne une
+interface plate et propre, dans le style de DelvUI : barres de sorts, cadres de groupe et barre de boss. Il n'invente
+aucune règle du jeu : chaque icône, temps de recharge, proc et action améliorée est lu en direct dans le jeu. Il marche
+donc pour tous les jobs, artisans et récolteurs compris, et reste juste après chaque patch.
+
+L'interface existe en **français, anglais et japonais** (elle suit la langue de Dalamud).
+
+## Ce que ça fait
+
+### Barres de sorts
+- Recopie tes **barres natives** (que tu peux cacher) dans des grilles plates que tu disposes librement :
+  `3:1-12`, `1:1-6, 2:1-6`…
+- Affiche la **touche** sur chaque icône (Ctrl en bleu, Alt en orange, Maj en vert), les **temps de recharge** avec
+  balayage et chiffre, les **charges**, et un **halo doré** qui pulse sur les procs et les étapes de combo (exactement
+  ceux que le jeu met en valeur).
+- Les **actions améliorées** suivent le jeu (Giga Chatoiement sous Vue sacrée, Tintinnabule, Caresse divine…).
+- Cliquer une icône lance la case comme sa touche native, avec la file d'attente des actions du jeu.
+- Autant de barres que tu veux, chacune avec sa taille, son espacement, son opacité et sa visibilité (toujours / en
+  combat / hors combat).
+
+### Cadres de groupe
+- **Trois profils**, choisis tout seuls : groupe de **4** (grandes lignes), groupe de **8** (lignes compactes) et
+  **raids d'alliance à 24** (ton groupe en normal, les 16 autres en petit dans un coin, car tes soins de groupe ne les
+  touchent pas).
+- Chaque ligne : **icône de job** teintée selon le rôle (bleu tank, vert soigneur, rouge DPS), nom, PV qui passent à
+  l'orange puis au rouge sous 50 %, **bouclier**, PM, **tes soins sur la durée**, et **debuffs** avec un cadre violet
+  quand Guérison peut les retirer.
+- Les membres hors de portée s'estompent, les morts passent en gris. **Clic gauche** = cibler, **clic droit** = cible
+  focus.
+
+### Barre de boss
+- En combat, elle suit **l'ennemi engagé qui a le plus de PV** (le boss), même quand tu cibles un allié pour le soigner.
+- Nom, PV et pourcentage, **bonus et malus** du boss (les tiens d'abord, cadre doré) et son **incantation** avec le nom
+  de l'attaque et le temps restant (violet si elle est interruptible).
+
+### Confort
+- Tout **passe sous les fenêtres du jeu** (Journal, Personnage, Outil de mission…), et le clic va à la fenêtre.
+- Case **Tout afficher** pour placer tous les éléments d'un coup, avec de faux aperçus.
+- Utilise la police **Expressway** de DelvUI quand DelvUI est installé (lue dans son dossier, jamais copiée).
+
+## Installation
+
+1. En jeu, ouvre `/xlsettings` → **Expérimental** → **Dépôts de plugins personnalisés** et ajoute :
+   ```
+   https://raw.githubusercontent.com/alphaziod/sayabar/main/repo.json
+   ```
+2. Enregistre, puis installe **SayaBar** depuis `/xlplugins`.
+3. Tape `/sayabar` pour ouvrir les réglages. Cache tes barres natives avec `/hotbar display 1 off` (puis 2, 3…) :
+   leurs touches continuent de marcher.
+
+## Réglages (`/sayabar`)
+
+| Section | Ce que tu règles |
+| --- | --- |
+| Haut de la fenêtre | Verrouiller / déverrouiller (tout glisser à la souris), aperçu **Tout afficher** |
+| Une barre | Nom, taille, espacement, opacité, visibilité, taille et coin des touches, rangées et modèles |
+| Groupe | Profil (4 / 8 / raid 24) : largeur, hauteur des lignes, position ; taille et position de l'alliance ; portée, tri par rôle, soins sur la durée, debuffs |
+| Boss | Échelle, largeur, hauteur de barre, incantation, bonus / malus, PV en chiffres, position |
+
+## Compiler
+
+```
+dotnet build SayaBar.csproj -c Release -p:DalamudPath=/chemin/vers/Dalamud
+```
+Le dossier de sortie contient `SayaBar.dll`, `SayaBar.json` et les icônes `Jobs/`. Pour le charger en plugin de
+développement, ajoute le chemin de la DLL dans `/xlsettings` → **Expérimental** → **Emplacements des plugins de
+développement**.
+
+## Crédits
+
+- Icônes de job : [xivapi/classjob-icons](https://github.com/xivapi/classjob-icons) (MIT, voir
+  `Jobs/LICENSE-xivapi-classjob-icons.txt`). Les dessins appartiennent à SQUARE ENIX.
+- Style inspiré de [DelvUI](https://github.com/DelvUI/DelvUI).
+- FINAL FANTASY XIV © SQUARE ENIX. SayaBar est un projet de fan, sans lien avec SQUARE ENIX.

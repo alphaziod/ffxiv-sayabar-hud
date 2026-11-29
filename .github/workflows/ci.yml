@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No private data in the repository
+        run: python3 scripts/check_privacy.py
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Dalamud reference assemblies
+        run: |
+          curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o dalamud.zip
+          unzip -q dalamud.zip -d "$HOME/dalamud"
+      - name: Build the plugin
+        run: dotnet build SayaBar.csproj -c Release -p:DalamudPath="$HOME/dalamud"
+      - name: Manifest and repo.json agree
+        run: |
+          python3 - <<'PY'
+          import json
+          m = json.load(open("SayaBar.json", encoding="utf-8"))
+          r = json.load(open("repo.json", encoding="utf-8"))[0]
+          for k in ("InternalName", "AssemblyVersion", "DalamudApiLevel"):
+              assert m[k] == r[k], k
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: |
+            bin/Release/net10.0-windows/SayaBar.dll
+            bin/Release/net10.0-windows/SayaBar.json
+            bin/Release/net10.0-windows/Jobs/

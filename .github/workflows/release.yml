@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag such as v1.0.0 to build and publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_privacy.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Dalamud reference assemblies
+        run: |
+          curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o dalamud.zip
+          unzip -q dalamud.zip -d "$HOME/dalamud"
+      - name: Versions match the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}.0"
+          grep -q "\"AssemblyVersion\": \"$version\"" SayaBar.json
+          grep -q "\"AssemblyVersion\": \"$version\"" repo.json
+      - run: dotnet build SayaBar.csproj -c Release -p:DalamudPath="$HOME/dalamud"
+      - name: Plugin archive (the format Dalamud installs)
+        run: |
+          mkdir -p dist
+          cd bin/Release/net10.0-windows
+          zip -qr "$GITHUB_WORKSPACE/dist/SayaBar.zip" SayaBar.dll SayaBar.json Jobs
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SayaBar.zip
