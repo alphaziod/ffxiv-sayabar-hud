@@ -7,7 +7,7 @@ flat HUD in the style of DelvUI: hotbars, party frames and a boss bar. It never 
 cooldown, proc and upgraded action is read live from the game itself, so it works for every job, crafters and
 gatherers included, and stays right after patches.
 
-The interface is available in **English, French and Japanese** (it follows Dalamud's language).
+The interface is available in the four languages of the game: **English, French, German and Japanese** (it follows Dalamud's language).
 
 ## What it does
 

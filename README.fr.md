@@ -7,7 +7,7 @@ interface plate et propre, dans le style de DelvUI : barres de sorts, cadres de 
 aucune règle du jeu : chaque icône, temps de recharge, proc et action améliorée est lu en direct dans le jeu. Il marche
 donc pour tous les jobs, artisans et récolteurs compris, et reste juste après chaque patch.
 
-L'interface existe en **français, anglais et japonais** (elle suit la langue de Dalamud).
+L'interface existe dans les quatre langues du jeu : **français, anglais, allemand et japonais** (elle suit la langue de Dalamud).
 
 ## Ce que ça fait
 
