@@ -37,10 +37,16 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 - Nom, PV et pourcentage, **bonus et malus** du boss (les tiens d'abord, cadre doré) et son **incantation** avec le nom
   de l'attaque et le temps restant (violet si elle est interruptible).
 
+### Joueur, cible et jauges de job (plus besoin de DelvUI)
+- **Cadres** pour toi, ta cible et la cible de ta cible : PV aux couleurs du job, mana, bouclier, barres d'incantation, buffs et débuffs.
+- **Jauges des 21 jobs** (lys, cartes, Éthéroflux, jauge de Bête, cartouches, chakras, Kenki, Chaleur, Polyglotte…) avec les durées de DoT et de buffs. La jauge et la barre d'incantation du jeu sont cachées pendant que SayaBar les dessine.
+- **Recharges des buffs de raid** du groupe (Divination, Final technique, Litanie du dragon…), la barre de **Limite** et le **compte à rebours** du pull.
+- Même disposition et mêmes couleurs que DelvUI par défaut ; chaque élément se coupe, se déplace et se redimensionne.
+
 ### Confort
 - Tout **passe sous les fenêtres du jeu** (Journal, Personnage, Outil de mission…), et le clic va à la fenêtre.
 - Case **Tout afficher** pour placer tous les éléments d'un coup, avec de faux aperçus.
-- Utilise la police **Expressway** de DelvUI quand DelvUI est installé (lue dans son dossier, jamais copiée).
+- Utilise la police **Expressway** de DelvUI quand DelvUI est installé (copie privée dans ton dossier de config, jamais distribuée) ; sinon la police du jeu.
 
 ## Installation
 

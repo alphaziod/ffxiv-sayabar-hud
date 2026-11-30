@@ -32,10 +32,16 @@ The interface is available in the four languages of the game: **English, French,
 - Name, HP and percentage, the boss's **buffs and debuffs** (yours first, framed in gold) and its **cast** with the
   ability name and remaining time (purple when interruptible).
 
+### Player, target and job gauges (no DelvUI needed)
+- **Unit frames** for you, your target and your target's target: HP in job colours, mana, shield, cast bars, buffs and debuffs.
+- **Job gauges for all 21 jobs** (lilies, cards, Aetherflow, Beast Gauge, cartridges, chakras, Kenki, Heat, Polyglot…) with DoT and buff timers. The game's own gauge and cast bar are hidden while SayaBar draws them.
+- **Raid-buff cooldowns** of your party (Divination, Technical Finish, Battle Litany…), the **limit break** bar and the **pull countdown**.
+- Same layout and colours as DelvUI by default; every element can be turned off, moved and scaled.
+
 ### Comfort
 - Every element **slides under game windows** (Journal, Character, Duty Finder…), and clicks go to the window.
 - **Show everything** switch to place all elements at once with fake previews.
-- Uses DelvUI's **Expressway** font when DelvUI is installed (read from its folder, never copied).
+- Uses DelvUI's **Expressway** font when DelvUI is installed (a private copy is kept in your config folder, never distributed); otherwise the game's own font.
 
 ## Install
 
