@@ -400,12 +400,20 @@ internal sealed class UnitFrames : IDisposable
                 _ => CastNormal,
             };
         }
-        Style.Bar(dl, bar0, c1, cast.Pct, col);
         if (slot == Slot.Player && cast.Total > 0.6f)    // slide-cast : dernières 500 ms
         {
-            var f = Math.Min(0.5f / cast.Total, 1f);
-            dl.AddRectFilled(new Vector2(c1.X - (c1.X - bar0.X) * f, c0.Y + 1), new Vector2(c1.X - 1, c1.Y - 1), SlideCast);
+            // Zone de fin (on peut bouger sans couper le sort) : rouge sombre tant que la progression n'y est pas,
+            // puis la progression la REMPLIT en rouge vif, à la suite du bleu.
+            var w = c1.X - bar0.X;
+            var zoneX = c1.X - w * Math.Min(0.5f / cast.Total, 1f);
+            var progX = bar0.X + w * Math.Clamp(cast.Pct, 0f, 1f);
+            dl.AddRectFilled(bar0, c1, Style.Empty);
+            dl.AddRectFilled(new Vector2(zoneX, bar0.Y), c1, Style.WithAlpha(SlideCast, 0.35f));
+            if (progX > bar0.X) dl.AddRectFilled(bar0, new Vector2(MathF.Min(progX, zoneX), c1.Y), col);
+            if (progX > zoneX) dl.AddRectFilled(new Vector2(zoneX, bar0.Y), new Vector2(progX, c1.Y), SlideCast);
+            dl.AddRect(bar0, c1, Style.Black, 0f, ImDrawFlags.None, 1f);
         }
+        else Style.Bar(dl, bar0, c1, cast.Pct, col);
         if (hasIcon && textures.TryGetFromGameIcon(new GameIconLookup(cast.Icon), out var tex) && tex.TryGetWrap(out var wrap, out _) && wrap != null)
         {
             var i1 = new Vector2(c0.X + h, c1.Y);
