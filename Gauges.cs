@@ -59,6 +59,8 @@ internal sealed class JobGauges : IDisposable
             .Select(t => (IJobGauge)Activator.CreateInstance(t)!).ToArray();
     }
 
+    private static readonly Vector2 DefaultAnchor = new(56, 450);
+
     internal IJobGauge? For(uint job) => all.FirstOrDefault(g => g.Jobs.Contains(job));
 
     public void Draw(bool unlocked)
@@ -76,7 +78,9 @@ internal sealed class JobGauges : IDisposable
         var k = Math.Clamp(cfg.Scale, 0.5f, 3f);
         var size = gauge.Size * k;
         var vp = ImGui.GetMainViewport();
-        var pos = cfg.X < 0 ? vp.Pos + new Vector2(vp.Size.X / 2 - 241 - size.X / 2 + 135, vp.Size.Y / 2 + 425 - 50 - size.Y - 8) : new Vector2(cfg.X, cfg.Y);
+        // Défaut = l'emplacement de la jauge dans le DelvUI de l'utilisatrice (White Mage.json : centre de l'écran + (56, 450)),
+        // point qui sert de milieu du BAS de la jauge, pour tous les jobs : sous la barre d'incantation, à droite du cadre joueur.
+        var pos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(size.X / 2, size.Y) : new Vector2(cfg.X, cfg.Y);
         var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))
         {
