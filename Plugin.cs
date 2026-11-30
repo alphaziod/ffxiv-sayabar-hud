@@ -53,6 +53,7 @@ public sealed class Config : IPluginConfiguration
     public PartyConfig Party = new();
     public BossConfig Boss = new();
     public UnitsConfig Units = new();
+    public float GlobalScale = 1f;       // agrandit / rétrécit tout SayaBar d'un coup
     public GaugesConfig Gauges = new();
     public ExtrasConfig Extras = new();
 }
@@ -308,6 +309,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         windows.Draw();
         diag.Sample();
         var japanese = Loc.Lang == "ja" || clientState.ClientLanguage == Dalamud.Game.ClientLanguage.Japanese;
+        Style.Global = float.IsFinite(Cfg.GlobalScale) ? Math.Clamp(Cfg.GlobalScale, 0.5f, 2f) : 1f;
         using var pushed = font is { Available: true } && !japanese ? font.Push() : null;
         if (ShouldHide()) return;
         var hb = RaptureHotbarModule.Instance();
@@ -340,10 +342,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var rows = Layout(bar);
         var cols = rows.Count == 0 ? 0 : rows.Max(r => r.Count);
         if (cols == 0) return;
-        var size = bar.IconSize * ImGuiHelpers.GlobalScale;
-        var step = size + bar.Spacing;
+        var size = bar.IconSize * ImGuiHelpers.GlobalScale * Style.Global;
+        var spacing = bar.Spacing * Style.Global;
+        var step = size + spacing;
         const float pad = 10f;
-        var total = new Vector2(cols * step - bar.Spacing + pad * 2, rows.Count * step - bar.Spacing + pad * 2);
+        var total = new Vector2(cols * step - spacing + pad * 2, rows.Count * step - spacing + pad * 2);
 
         var vp = ImGui.GetMainViewport();
         var pos = new Vector2(
@@ -710,6 +713,11 @@ internal sealed class ConfigWindow : Window
         }
         ImGui.SameLine();
         ImGui.TextDisabled(locked ? "(déverrouille pour les glisser à la souris)" : "Glisse les barres à la souris, puis reverrouille.");
+        var gs = cfg.GlobalScale * 100f;
+        ImGui.SetNextItemWidth(260);
+        if (ImGui.SliderFloat(Loc.T("Taille de tout SayaBar"), ref gs, 50f, 200f, "%.0f %%")) { cfg.GlobalScale = gs / 100f; plugin.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button(Loc.T("100 %##global"))) { cfg.GlobalScale = 1f; plugin.Save(); }
         ImGui.Separator();
 
         // Liste des barres à gauche

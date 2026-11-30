@@ -14,6 +14,8 @@ internal static partial class Loc
         ["(déverrouille pour les glisser à la souris)"] = ("(unlock to drag them with the mouse)", "（固定を外すとマウスで移動できます）", "(lösen, um sie mit der Maus zu ziehen)"),
         ["Glisse les barres à la souris, puis reverrouille."] = ("Drag the bars with the mouse, then lock again.", "マウスでバーを動かしてから、再び固定してください。", "Ziehe die Leisten mit der Maus und fixiere sie danach wieder."),
         ["Groupe"] = ("Party", "パーティ", "Gruppe"),
+        ["Taille de tout SayaBar"] = ("Size of all SayaBar", "SayaBar全体のサイズ", "Größe von ganz SayaBar"),
+        ["100 %"] = ("100 %", "100 %", "100 %"),
         ["Boss"] = ("Boss", "ボス", "Boss"),
         ["Alliance"] = ("Alliance", "アライアンス", "Allianz"),
         ["+ Nouvelle barre"] = ("+ New bar", "+ 新しいバー", "+ Neue Leiste"),

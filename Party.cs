@@ -271,8 +271,8 @@ internal sealed class PartyFrames
         var lay = cfg.For(mode);
         var shown = Math.Max(members.Count, unlocked ? 4 : 0);
 
-        var h = lay.RowHeight;
-        var w = lay.Width;
+        var h = lay.RowHeight * Style.Global;
+        var w = lay.Width * Style.Global;
         var slots = mode == PartyMode.Light4 ? 4 : 8;
         const float pad = 6f;
         var rows = unlocked ? slots : Math.Max(1, shown);                 // taille exacte : pas de zone vide qui avale les clics

@@ -58,6 +58,18 @@ internal static class Style
         _ => NpcFriendly,
     };
 
+    /// <summary>Échelle globale de tout SayaBar (Config.GlobalScale), mise à jour par Plugin à chaque image.</summary>
+    internal static float Global = 1f;
+
+    /// <summary>Position X / Y à la main (glisser ou taper). Affiche la position réelle à l'écran même quand X/Y = -1 (défaut).</summary>
+    internal static bool PosControl(string id, ref float x, ref float y, Vector2 current)
+    {
+        var p = x < 0 ? current : new Vector2(x, y);
+        if (!ImGui.DragFloat2(Loc.T("Position (X, Y)") + id, ref p, 1f, 0f, 8000f, "%.0f")) return false;
+        x = p.X; y = p.Y;
+        return true;
+    }
+
     // ---------- Dessin ----------
 
     private static readonly Vector2[] Outline8 =

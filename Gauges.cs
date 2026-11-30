@@ -60,6 +60,7 @@ internal sealed class JobGauges : IDisposable
     }
 
     private static readonly Vector2 DefaultAnchor = new(56, 450);
+    internal static Vector2 LastPos;   // position réelle (pour le menu)
 
     internal IJobGauge? For(uint job) => all.FirstOrDefault(g => g.Jobs.Contains(job));
 
@@ -75,12 +76,13 @@ internal sealed class JobGauges : IDisposable
         foreach (var a in want) { Style.SetNativeVisible(gui, a, false); hidden.Add(a); }
 
         if (gauge == null) return;
-        var k = Math.Clamp(cfg.Scale, 0.5f, 3f);
+        var k = Math.Clamp(cfg.Scale, 0.5f, 3f) * Style.Global;
         var size = gauge.Size * k;
         var vp = ImGui.GetMainViewport();
         // Défaut = l'emplacement de la jauge dans le DelvUI de l'utilisatrice (White Mage.json : centre de l'écran + (56, 450)),
         // point qui sert de milieu du BAS de la jauge, pour tous les jobs : sous la barre d'incantation, à droite du cadre joueur.
         var pos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(size.X / 2, size.Y) : new Vector2(cfg.X, cfg.Y);
+        LastPos = pos;
         if (!unlocked && plugin.CoveredByGameWindow(pos, pos + size)) return;   // l'interface du jeu passe devant
         var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))
@@ -102,6 +104,7 @@ internal sealed class JobGauges : IDisposable
         if (ImGui.Checkbox(Loc.T("Cacher la jauge du jeu"), ref hn)) { cfg.HideNative = hn; changed = true; }
         var k = cfg.Scale;
         if (ImGui.SliderFloat(Loc.T("Échelle##jauge"), ref k, 0.5f, 3f, "%.2f")) { cfg.Scale = k; changed = true; }
+        if (Style.PosControl("##jauge", ref cfg.X, ref cfg.Y, LastPos)) changed = true;
         if (ImGui.Button(Loc.T("Remettre à la place par défaut##jauge"))) { cfg.X = cfg.Y = -1; changed = true; }
         return changed;
     }
@@ -121,6 +124,7 @@ internal static partial class Loc
         ["Afficher la jauge de job"] = ("Show the job gauge", "ジョブゲージを表示", "Jobleiste anzeigen"),
         ["Cacher la jauge du jeu"] = ("Hide the game's gauge", "ゲームのゲージを隠す", "Spieleigene Leiste ausblenden"),
         ["Échelle"] = ("Scale", "拡大率", "Skalierung"),
+        ["Position (X, Y)"] = ("Position (X, Y)", "位置 (X, Y)", "Position (X, Y)"),
         ["Remettre à la place par défaut"] = ("Reset to the default position", "初期位置に戻す", "Auf Standardposition zurücksetzen"),
     };
 }

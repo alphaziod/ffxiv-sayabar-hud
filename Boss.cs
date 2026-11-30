@@ -133,10 +133,10 @@ internal sealed class BossBar
         }
 
         var vp = ImGui.GetMainViewport();
-        var k = Math.Clamp(cfg.Scale, 0.6f, 3f);
+        var k = Math.Clamp(cfg.Scale, 0.6f, 3f) * Style.Global;
         var fs = ImGui.GetFontSize() * k;
         var baseFs = ImGui.GetFontSize();
-        var w = cfg.Width;
+        var w = cfg.Width * Style.Global;
         var h = Math.Clamp(cfg.Height, 8f, 80f) * k;
         var labelFs = fs * 1.1f;
         const float pad = 4f;

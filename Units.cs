@@ -295,10 +295,11 @@ internal sealed class UnitFrames : IDisposable
         editing = unlocked;
         var vp = ImGui.GetMainViewport();
         var screenC = vp.Pos + vp.Size / 2;
-        var k = Math.Clamp(cfg.Scale, 0.5f, 3f);
+        var k = Math.Clamp(cfg.Scale, 0.5f, 3f) * Style.Global;
         var size = FrameSize[(int)slot] * k;
         var defTl = screenC + FramePos[(int)slot] - size / 2;
         var tl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
+        LastTl[(int)slot] = tl;
         // L'interface du jeu passe devant : une fenêtre du jeu (menu, journal…) sur le cadre ou ses textes → on ne dessine pas.
         if (!unlocked && plugin.CoveredByGameWindow(tl - new Vector2(0, 30 * k), tl + size)) return;
         var disp = tl - defTl;                       // déplacement par rapport à DelvUI : les éléments non ancrés suivent
@@ -598,7 +599,9 @@ internal sealed class UnitFrames : IDisposable
 
     // ---------------------------------------------------------------- menu
 
-    private static bool DrawFrameMenu(string title, string sfx, UnitFrameConfig c, bool mana, bool cast, bool auras)
+    internal static readonly Vector2[] LastTl = new Vector2[3];   // position réelle de chaque cadre (pour le menu)
+
+    private static bool DrawFrameMenu(string title, string sfx, UnitFrameConfig c, bool mana, bool cast, bool auras, int slot)
     {
         var changed = false;
         if (!ImGui.CollapsingHeader($"{Loc.T(title)}###hdr{sfx}", ImGuiTreeNodeFlags.DefaultOpen)) return false;
@@ -613,6 +616,7 @@ internal sealed class UnitFrames : IDisposable
             var b = c.ShowBuffs; if (ImGui.Checkbox(Loc.T("Buffs") + "##buf" + sfx, ref b)) { c.ShowBuffs = b; changed = true; }
             var d = c.ShowDebuffs; if (ImGui.Checkbox(Loc.T("Débuffs") + "##deb" + sfx, ref d)) { c.ShowDebuffs = d; changed = true; }
         }
+        if (Style.PosControl("##pos" + sfx, ref c.X, ref c.Y, LastTl[slot])) changed = true;
         if (ImGui.Button(Loc.T("Replacer ce cadre par défaut") + "##rst" + sfx)) { c.X = c.Y = -1; changed = true; }
         ImGui.Spacing();
         return changed;
@@ -629,9 +633,9 @@ internal sealed class UnitFrames : IDisposable
         if (ImGui.Checkbox(Loc.T("Cacher la barre d'incantation du jeu"), ref hn)) { cfg.HideNativeCast = hn; changed = true; }
         ImGui.TextDisabled(Loc.T("Déverrouille la barre pour déplacer les cadres à la souris."));
         ImGui.Spacing();
-        changed |= DrawFrameMenu("Joueur", "p", cfg.Player, true, true, true);
-        changed |= DrawFrameMenu("Cible", "t", cfg.Target, true, true, true);
-        changed |= DrawFrameMenu("Cible de la cible", "tt", cfg.TargetOfTarget, true, true, false);
+        changed |= DrawFrameMenu("Joueur", "p", cfg.Player, true, true, true, 0);
+        changed |= DrawFrameMenu("Cible", "t", cfg.Target, true, true, true, 1);
+        changed |= DrawFrameMenu("Cible de la cible", "tt", cfg.TargetOfTarget, true, true, false, 2);
         return changed;
     }
 }

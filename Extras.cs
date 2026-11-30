@@ -223,7 +223,7 @@ internal sealed unsafe class Extras : IDisposable
 
     private void DrawPartyCooldowns(ExtrasConfig cfg, bool unlocked, bool preview)
     {
-        var k = Math.Clamp(cfg.PartyScale, 0.5f, 3f);
+        var k = Math.Clamp(cfg.PartyScale, 0.5f, 3f) * Style.Global;
         var rows = preview || unlocked ? PreviewRows((float)ImGui.GetTime()) : RealRows();
         if (rows.Count == 0) return;
         rows = rows.OrderByDescending(r => r.Priority).ToList();
@@ -261,7 +261,7 @@ internal sealed unsafe class Extras : IDisposable
 
     private void DrawLimit(ExtrasConfig cfg, bool unlocked, bool preview)
     {
-        var k = Math.Clamp(cfg.LimitScale, 0.5f, 3f);
+        var k = Math.Clamp(cfg.LimitScale, 0.5f, 3f) * Style.Global;
         int bars, units, perBar;
         if (preview || unlocked)
         {
@@ -298,7 +298,7 @@ internal sealed unsafe class Extras : IDisposable
 
     private void DrawPull(ExtrasConfig cfg, bool unlocked, bool preview)
     {
-        var k = Math.Clamp(cfg.PullScale, 0.5f, 3f);
+        var k = Math.Clamp(cfg.PullScale, 0.5f, 3f) * Style.Global;
         float left, total;
         if (preview || unlocked)
         {
