@@ -303,7 +303,7 @@ internal sealed class UnitFrames : IDisposable
         // ----- textes au-dessus du cadre : nom et PV | %
         var pct = (int)Math.Round(hpPct * 100, MidpointRounding.AwayFromZero);
         var hpTxt = slot == Slot.Player ? Spaced(v.Hp) : Style.Short(v.Hp);
-        var hpLabel = v.Dead ? Loc.T("MORT") : $"{hpTxt} | {pct}";
+        var hpLabel = v.Dead ? Loc.T("MORT") : $"{hpTxt} | {pct}%";
         var textY = min.Y - Style.TextSize(fs, "Ag").Y;
         switch (slot)
         {
