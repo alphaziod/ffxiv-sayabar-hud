@@ -685,6 +685,7 @@ internal sealed class ConfigWindow : Window
     public override void OnClose()
     {
         plugin.Cfg.Locked = true;
+        plugin.Cfg.ShowAll = false;   // l'aperçu (faux groupe, faux boss…) ne reste jamais affiché en jeu
         plugin.Save();
     }
 
@@ -695,7 +696,7 @@ internal sealed class ConfigWindow : Window
         if (ImGui.Checkbox(Loc.T("Verrouiller les barres"), ref locked)) { cfg.Locked = locked; plugin.Save(); }
         ImGui.SameLine();
         var all = cfg.ShowAll;
-        if (ImGui.Checkbox(Loc.T("Tout afficher (aperçu boss + groupe + alliance)"), ref all))
+        if (ImGui.Checkbox(Loc.T("Aperçu de placement (faux exemples, s'éteint en fermant le menu)"), ref all))
         {
             cfg.ShowAll = all;
             if (!all) { cfg.Boss.Preview = false; cfg.Party.Preview = 0; }   // une case éteint tout

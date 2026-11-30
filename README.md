@@ -40,7 +40,7 @@ The interface is available in the four languages of the game: **English, French,
 
 ### Comfort
 - Every element **slides under game windows** (Journal, Character, Duty Finder…), and clicks go to the window.
-- **Show everything** switch to place all elements at once with fake previews.
+- **Placement preview**: fake party, boss and target to place everything at once; it turns itself off when the menu closes.
 - Uses DelvUI's **Expressway** font when DelvUI is installed (a private copy is kept in your config folder, never distributed); otherwise the game's own font.
 
 ## Install
@@ -57,7 +57,7 @@ The interface is available in the four languages of the game: **English, French,
 
 | Section | What you set |
 | --- | --- |
-| Top of the window | Lock / unlock (drag everything with the mouse), **Show everything** preview |
+| Top of the window | Lock / unlock (drag everything with the mouse), **Placement preview** |
 | A bar | Name, size, spacing, opacity, visibility, keybind size and corner, layout rows and presets |
 | Party | Profile (4 / 8 / raid 24): width, row height, position; alliance size and position; range, sort by role, heals over time, debuffs |
 | Boss | Scale, width, bar height, cast, buffs / debuffs, HP numbers, position |

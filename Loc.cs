@@ -10,7 +10,7 @@ internal static partial class Loc
     {
         // --- Haut du menu ---
         ["Verrouiller les barres"] = ("Lock bars", "バーを固定", "Leisten fixieren"),
-        ["Tout afficher (aperçu boss + groupe + alliance)"] = ("Show everything (boss + party + alliance preview)", "すべて表示（ボス・パーティ・アライアンスのプレビュー）", "Alles anzeigen (Vorschau Boss + Gruppe + Allianz)"),
+        ["Aperçu de placement (faux exemples, s'éteint en fermant le menu)"] = ("Placement preview (fake examples, turns off when the menu closes)", "配置プレビュー（ダミー表示・メニューを閉じると解除）", "Platzierungsvorschau (Beispiele, endet beim Schließen des Menüs)"),
         ["(déverrouille pour les glisser à la souris)"] = ("(unlock to drag them with the mouse)", "（固定を外すとマウスで移動できます）", "(lösen, um sie mit der Maus zu ziehen)"),
         ["Glisse les barres à la souris, puis reverrouille."] = ("Drag the bars with the mouse, then lock again.", "マウスでバーを動かしてから、再び固定してください。", "Ziehe die Leisten mit der Maus und fixiere sie danach wieder."),
         ["Groupe"] = ("Party", "パーティ", "Gruppe"),
