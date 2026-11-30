@@ -76,7 +76,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     internal readonly BossBar Boss;
     internal readonly UnitFrames Units;
     internal readonly JobGauges Gauges;
-    private readonly IFontHandle? font;   // Expressway, la police de DelvUI
+    private readonly IFontHandle? font;   // Expressway (copie privée), sinon la police du jeu
     private readonly Diag diag;
     private (uint bar, uint slot)? pendingClick;
     private readonly HashSet<string> loggedHints = [];
@@ -126,11 +126,25 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         try
         {
+            // Expressway n'est PAS distribuée avec SayaBar (licence Typodermic : pas d'inclusion dans un logiciel).
+            // Si DelvUI est installé, on en garde une copie privée dans le dossier de config (jamais publiée),
+            // pour la garder après la désinstallation de DelvUI. Sinon : la police du jeu (Axis), via Dalamud.
+            var cache = Path.Combine(Pi.GetPluginConfigDirectory(), "Expressway.ttf");
             var root = Path.GetFullPath(Path.Combine(Pi.ConfigDirectory.Parent!.Parent!.FullName, "installedPlugins", "DelvUI"));
-            var path = Directory.Exists(root)
+            var found = Directory.Exists(root)
                 ? Directory.GetFiles(root, "Expressway.ttf", SearchOption.AllDirectories).OrderByDescending(f => f).FirstOrDefault()
                 : null;
-            if (path == null) { log.Info("[SayaBar] Expressway introuvable, police normale."); return null; }
+            if (found != null && !File.Exists(cache))
+            {
+                try { File.Copy(found, cache); } catch (Exception e) { log.Warning(e, "[SayaBar] copie privée de la police impossible"); }
+            }
+            var path = File.Exists(cache) ? cache : found;
+            if (path == null)
+            {
+                log.Info("[SayaBar] Expressway absente : police du jeu (Axis).");
+                return Pi.UiBuilder.FontAtlas.NewGameFontHandle(new Dalamud.Interface.GameFonts.GameFontStyle(
+                    Dalamud.Interface.GameFonts.GameFontFamily.Axis, 18f));
+            }
             log.Info($"[SayaBar] police : {path}");
             return Pi.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
                 tk.AddFontFromFile(path, new SafeFontConfig
