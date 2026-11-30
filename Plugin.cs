@@ -919,10 +919,7 @@ internal sealed class ConfigWindow : Window
         var hide = b.HideBehindGameWindows;
         if (ImGui.Checkbox(Loc.T("Passer sous les fenêtres du jeu##boss"), ref hide)) { b.HideBehindGameWindows = hide; changed = true; }
         ImGui.Spacing();
-        var x = b.X;
-        var y = b.Y;
-        if (ImGui.DragFloat(Loc.T("Position X (centre)##boss"), ref x, 1, -1, 7680, "%.0f")) { b.X = x; changed = true; }
-        if (ImGui.DragFloat(Loc.T("Position Y (haut)##boss"), ref y, 1, -1, 4320, "%.0f")) { b.Y = y; changed = true; }
+        if (Style.PosControl("##boss", ref b.X, ref b.Y, BossBar.LastCenterTop)) changed = true;   // milieu du haut de la barre
         if (ImGui.Button(Loc.T("Position par défaut##boss"))) { b.X = b.Y = -1; changed = true; }
         ImGui.TextDisabled(Loc.T("Décoche « Verrouiller » en haut pour la glisser à la souris."));
         return changed;
@@ -959,10 +956,7 @@ internal sealed class ConfigWindow : Window
         if (ImGui.SliderFloat(Loc.T("Largeur"), ref w, 140, 480, "%.0f px")) { lay.Width = w; changed = true; }
         var h = lay.RowHeight;
         if (ImGui.SliderFloat(Loc.T("Hauteur d'une ligne"), ref h, 20, 96, "%.0f px")) { lay.RowHeight = h; changed = true; }
-        var x = lay.X;
-        var y = lay.Y;
-        if (ImGui.DragFloat(Loc.T("Position X (bord droit)"), ref x, 1, -1, 7680, "%.0f")) { lay.X = x; changed = true; }
-        if (ImGui.DragFloat(Loc.T("Position Y (bord bas)"), ref y, 1, -1, 4320, "%.0f")) { lay.Y = y; changed = true; }
+        if (Style.PosControl("##party", ref lay.X, ref lay.Y, PartyFrames.LastAnchor)) changed = true;   // coin bas-droit du bloc
         if (ImGui.Button(Loc.T("Position par défaut"))) { lay.X = lay.Y = -1; changed = true; }
         ImGui.TextDisabled(Loc.T("-1 = position par défaut. Tu peux aussi décocher « Verrouiller » en haut et glisser le bloc."));
 
@@ -976,10 +970,7 @@ internal sealed class ConfigWindow : Window
             if (ImGui.SliderFloat(Loc.T("Largeur##alli"), ref aw, 80, 260, "%.0f px")) { p.AllianceWidth = aw; changed = true; }
             var ah = p.AllianceRowHeight;
             if (ImGui.SliderFloat(Loc.T("Hauteur d'une ligne##alli"), ref ah, 12, 32, "%.0f px")) { p.AllianceRowHeight = ah; changed = true; }
-            var ax = p.AX;
-            var ay = p.AY;
-            if (ImGui.DragFloat(Loc.T("Position X##alli"), ref ax, 1, -1, 7680, "%.0f")) { p.AX = ax; changed = true; }
-            if (ImGui.DragFloat(Loc.T("Position Y##alli"), ref ay, 1, -1, 4320, "%.0f")) { p.AY = ay; changed = true; }
+            if (Style.PosControl("##alli", ref p.AX, ref p.AY, PartyFrames.LastAlliance)) changed = true;
             if (ImGui.Button(Loc.T("Position par défaut##alli"))) { p.AX = p.AY = -1; changed = true; }
         }
 

@@ -28,6 +28,7 @@ internal sealed class BossBar
 {
     // dernière image où la section « Boss » du menu était ouverte : on montre alors l'aperçu
     internal static int MenuFrame = -10;
+    internal static Vector2 LastCenterTop;   // position réelle (milieu du haut), pour le menu
 
     private readonly Plugin plugin;
     private readonly IObjectTable objects;
@@ -149,6 +150,7 @@ internal sealed class BossBar
         var centerTop = new Vector2(
             cfg.X < 0 ? vp.Pos.X + vp.Size.X / 2 : cfg.X,
             cfg.Y < 0 ? vp.Pos.Y + vp.Size.Y * 0.04f : cfg.Y);
+        LastCenterTop = centerTop;
         var pos = centerTop - new Vector2(total.X / 2, 0);
 
         if (cfg.HideBehindGameWindows && !unlocked && plugin.CoveredByGameWindow(pos, pos + total)) return;

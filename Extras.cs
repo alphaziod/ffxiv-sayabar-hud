@@ -154,10 +154,13 @@ internal sealed unsafe class Extras : IDisposable
         return vp.Pos + vp.Size / 2;
     }
 
+    internal static readonly Dictionary<string, Vector2> Last = [];   // position réelle de chaque élément (pour le menu)
+
     private bool Place(string id, ref float cx, ref float cy, Vector2 defTopLeft, Vector2 size, bool unlocked, out ImDrawListPtr dl, out Vector2 origin)
     {
         var pos = cx < 0 ? defTopLeft : new Vector2(cx, cy);
         origin = pos;
+        Last[id] = pos;
         var open = Style.Canvas(id, pos, size, unlocked, true, out dl, out var moved);
         if (open)
         {
@@ -335,6 +338,7 @@ internal sealed unsafe class Extras : IDisposable
         ImGui.TextDisabled(Loc.T("Buffs de raid des alliés (Divination, Fraternité…), dans une instance en groupe."));
         var ps = cfg.PartyScale;
         if (ImGui.SliderFloat(Loc.T("Échelle##xp"), ref ps, 0.5f, 3f, "%.2f")) { cfg.PartyScale = ps; changed = true; }
+        if (Style.PosControl("##xp", ref cfg.PartyX, ref cfg.PartyY, Last.GetValueOrDefault("###SayaPartyCd"))) changed = true;
         if (ImGui.Button(Loc.T("Remettre à la place par défaut##xp"))) { cfg.PartyX = cfg.PartyY = -1; changed = true; }
 
         ImGui.Separator();
@@ -342,6 +346,7 @@ internal sealed unsafe class Extras : IDisposable
         if (ImGui.Checkbox(Loc.T("Barre de Limite##xl"), ref l)) { cfg.LimitBreak = l; changed = true; }
         var ls = cfg.LimitScale;
         if (ImGui.SliderFloat(Loc.T("Échelle##xl"), ref ls, 0.5f, 3f, "%.2f")) { cfg.LimitScale = ls; changed = true; }
+        if (Style.PosControl("##xl", ref cfg.LimitX, ref cfg.LimitY, Last.GetValueOrDefault("###SayaLimit"))) changed = true;
         if (ImGui.Button(Loc.T("Remettre à la place par défaut##xl"))) { cfg.LimitX = cfg.LimitY = -1; changed = true; }
 
         ImGui.Separator();
@@ -349,6 +354,7 @@ internal sealed unsafe class Extras : IDisposable
         if (ImGui.Checkbox(Loc.T("Compte à rebours du pull##xu"), ref u)) { cfg.PullTimer = u; changed = true; }
         var us = cfg.PullScale;
         if (ImGui.SliderFloat(Loc.T("Échelle##xu"), ref us, 0.5f, 3f, "%.2f")) { cfg.PullScale = us; changed = true; }
+        if (Style.PosControl("##xu", ref cfg.PullX, ref cfg.PullY, Last.GetValueOrDefault("###SayaPull"))) changed = true;
         if (ImGui.Button(Loc.T("Remettre à la place par défaut##xu"))) { cfg.PullX = cfg.PullY = -1; changed = true; }
 
         ImGui.Separator();

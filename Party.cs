@@ -42,6 +42,7 @@ public sealed class PartyConfig
 
 internal sealed class PartyFrames
 {
+    internal static Vector2 LastAnchor, LastAlliance;   // positions réelles (pour le menu)
     private readonly Plugin plugin;
     private readonly IPartyList party;
     private readonly IObjectTable objects;
@@ -283,6 +284,7 @@ internal sealed class PartyFrames
         var anchor = new Vector2(
             lay.X < 0 ? vp.Pos.X + vp.Size.X * 0.3445f : lay.X,
             lay.Y < 0 ? vp.Pos.Y + vp.Size.Y * 0.975f : lay.Y);
+        LastAnchor = anchor;
         var pos = anchor - total;
 
         ImGui.SetNextWindowPos(pos, unlocked ? ImGuiCond.Appearing : ImGuiCond.Always);
@@ -427,14 +429,15 @@ internal sealed class PartyFrames
         if (!cfg.AllianceEnabled) return;
         var all = CollectAlliance(cfg);
         if (all.Count == 0 && !(unlocked && Prev == 24)) return;
-        var h = cfg.AllianceRowHeight;
-        var w = cfg.AllianceWidth;
+        var h = cfg.AllianceRowHeight * Style.Global;
+        var w = cfg.AllianceWidth * Style.Global;
         const float pad = 4f, gap = 6f;
         var total = new Vector2(2 * w + gap + pad * 2, 8 * h + 7 * 2 + pad * 2);
         var vp = ImGui.GetMainViewport();
         var pos = new Vector2(                                                     // défaut : au-dessus du chat
             cfg.AX < 0 ? vp.Pos.X + 8 : cfg.AX,
             cfg.AY < 0 ? vp.Pos.Y + vp.Size.Y * 0.815f - total.Y : cfg.AY);
+        LastAlliance = pos;
         ImGui.SetNextWindowPos(pos, unlocked ? ImGuiCond.Appearing : ImGuiCond.Always);
         ImGui.SetNextWindowSize(total, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
