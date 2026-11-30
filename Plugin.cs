@@ -54,6 +54,7 @@ public sealed class Config : IPluginConfiguration
     public BossConfig Boss = new();
     public UnitsConfig Units = new();
     public GaugesConfig Gauges = new();
+    public ExtrasConfig Extras = new();
 }
 
 internal readonly record struct Cell(uint Bar, uint Slot, bool Empty);
@@ -76,6 +77,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     internal readonly BossBar Boss;
     internal readonly UnitFrames Units;
     internal readonly JobGauges Gauges;
+    internal readonly Extras Extras;
     private readonly IFontHandle? font;   // Expressway (copie privée), sinon la police du jeu
     private readonly Diag diag;
     private (uint bar, uint slot)? pendingClick;
@@ -88,7 +90,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     public Plugin(IDalamudPluginInterface pluginInterface, ITextureProvider textureProvider, IFramework framework,
         ICommandManager commandManager, ICondition condition, IGameGui gameGui, IClientState clientState, IPluginLog log,
         IPartyList partyList, IObjectTable objectTable, ITargetManager targetManager, IDataManager dataManager,
-        IToastGui toastGui, IKeyState keyState, IJobGauges jobGauges)
+        IToastGui toastGui, IKeyState keyState, IJobGauges jobGauges, IGameInteropProvider interop)
     {
         Pi = pluginInterface;
         textures = textureProvider;
@@ -105,6 +107,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Boss = new BossBar(this, objectTable, dataManager, condition, textureProvider);
         Units = new UnitFrames(this, objectTable, targetManager, dataManager, textureProvider, gameGui, condition);
         Gauges = new JobGauges(this, jobGauges, objectTable, dataManager, textureProvider, gameGui);
+        Extras = new Extras(this, objectTable, partyList, dataManager, textureProvider, gameGui, condition, interop, log);
         font = LoadDelvUIFont();
         diag = new Diag(toastGui, keyState, targetManager, log, condition, clientState,
             Path.Combine(Pi.ConfigDirectory.Parent!.FullName, "SayaBar.etat.json"));
@@ -216,6 +219,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         diag.Dispose();
         Units.Dispose();
         Gauges.Dispose();
+        Extras.Dispose();
     }
 
     internal void Save()
@@ -321,6 +325,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Guard("boss", () => Boss.Draw(!Cfg.Locked));
         Guard("cadres", () => Units.Draw(!Cfg.Locked));
         Guard("jauges", () => Gauges.Draw(!Cfg.Locked));
+        Guard("extras", () => Extras.Draw(!Cfg.Locked));
     }
 
     private void DrawBar(int index, BarConfig bar, RaptureHotbarModule* hb, ActionManager* am)
@@ -711,6 +716,7 @@ internal sealed class ConfigWindow : Window
         if (ImGui.Selectable($"{(cfg.Boss.Enabled ? "● " : "○ ")}{Loc.T("Boss")}##boss", selected == -2)) selected = -2;
         if (ImGui.Selectable($"{(cfg.Units.Enabled ? "● " : "○ ")}{Loc.T("Cadres joueur / cible")}##units", selected == -3)) selected = -3;
         if (ImGui.Selectable($"{(cfg.Gauges.Enabled ? "● " : "○ ")}{Loc.T("Jauges de job")}##gauges", selected == -4)) selected = -4;
+        if (ImGui.Selectable($"{(cfg.Extras.Enabled ? "● " : "○ ")}{Loc.T("Extras (recharges, Limite, pull)")}##extras", selected == -5)) selected = -5;
         ImGui.Spacing();
         if (ImGui.Button(Loc.T("+ Nouvelle barre"), new Vector2(-1, 0)))
         {
@@ -725,6 +731,13 @@ internal sealed class ConfigWindow : Window
         {
             ImGui.BeginChild("##units", Vector2.Zero, false);
             if (UnitFrames.DrawMenu(cfg.Units)) plugin.Save();
+            ImGui.EndChild();
+            return;
+        }
+        if (selected == -5)
+        {
+            ImGui.BeginChild("##extras", Vector2.Zero, false);
+            if (Extras.DrawMenu(cfg.Extras)) plugin.Save();
             ImGui.EndChild();
             return;
         }
