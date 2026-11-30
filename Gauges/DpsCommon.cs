@@ -70,7 +70,7 @@ internal static class Dps
     // ---------- Dessin ----------
 
     /// <summary>Taille du texte d'une barre de hauteur h (déjà à l'échelle).</summary>
-    internal static float Fs(float h) => MathF.Max(9f, h * 0.72f);
+    internal static float Fs(float h) => MathF.Max(15f, h * 1.05f);
 
     internal static string Sec(float left) => left >= 60 ? $"{(int)(left / 60)}m" : $"{(int)MathF.Ceiling(left)}";
 
@@ -86,7 +86,7 @@ internal static class Dps
     internal static void Timer(ImDrawListPtr dl, (Vector2 min, Vector2 max) r, float left, float total, uint col, float h = 0.5f)
     {
         var frac = total > 0 ? Math.Clamp(left / total, 0, 1) : 0;
-        Fill(dl, r, frac, col, left > 0.05f ? Sec(left) : null, h);
+        Fill(dl, r, frac, col, left > 0.05f ? Sec(left) : "0", h);   // comme DelvUI : « 0 » quand c'est inactif
     }
 
     /// <summary>

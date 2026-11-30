@@ -30,7 +30,8 @@ public sealed class UnitsConfig
     public bool Enabled = true;
     public bool HideNativeCast = true;    // cache la barre d'incantation du jeu (« _CastBar »)
     public UnitFrameConfig Player = new();
-    public UnitFrameConfig Target = new();
+    // La barre de boss montre déjà son incantation, ses buffs et ses débuffs : pas en double sur le cadre cible.
+    public UnitFrameConfig Target = new() { ShowCast = false, ShowBuffs = false, ShowDebuffs = false };
     public UnitFrameConfig TargetOfTarget = new() { ShowBuffs = false, ShowDebuffs = false, ShowCast = false };
 }
 
@@ -89,6 +90,9 @@ internal sealed class UnitFrames : IDisposable
     private readonly IGameGui gui;
     private readonly ICondition condition;
 
+    private readonly View[] liveFrames = [new(), new(), new()];
+    private readonly View?[] examples = new View?[3];
+    private string exampleLanguage = "";
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
@@ -118,14 +122,21 @@ internal sealed class UnitFrames : IDisposable
     private static bool IsHostile(IGameObject o) =>
         o is IBattleNpc npc && npc.StatusFlags.HasFlag(StatusFlags.Hostile);
 
-    private View? Read(IGameObject? o, uint myId, bool withAuras)
+    private View? Read(Slot slot, IGameObject? o, uint myId, bool withAuras)
     {
         if (o is not IBattleChara c) return null;
-        var v = new View
-        {
-            Id = c.EntityId, Name = c.Name.TextValue, Hp = c.CurrentHp, MaxHp = c.MaxHp, Mp = c.CurrentMp, MaxMp = c.MaxMp,
-            Shield = Math.Clamp(c.ShieldPercentage / 100f, 0f, 1f), Dead = c.IsDead, IsPlayer = c is IPlayerCharacter,
-        };
+        var v = liveFrames[(int)slot];
+        v.Id = c.EntityId;
+        v.Name = c.Name.TextValue;
+        v.Hp = c.CurrentHp;
+        v.MaxHp = c.MaxHp;
+        v.Mp = c.CurrentMp;
+        v.MaxMp = c.MaxMp;
+        v.Dead = c.IsDead;
+        v.IsPlayer = c is IPlayerCharacter;
+        v.Shield = Math.Clamp(c.ShieldPercentage / 100f, 0f, 1f);
+        v.Cast = null;
+        v.Auras.Clear();
         if (c is IPlayerCharacter) v.Fill = Style.JobColor(c.ClassJob.RowId);
         else if (c is IBattleNpc npc)
         {
@@ -157,69 +168,49 @@ internal sealed class UnitFrames : IDisposable
                 var row = s.GameData.Value;
                 if (row.Icon == 0) continue;
                 var stacks = row.MaxStacks > 1 ? s.Param : (ushort)0;
-                v.Auras.Add(new Aura(row.Icon + (stacks > 1 ? (uint)stacks - 1 : 0), s.RemainingTime > 0.05f ? s.RemainingTime : 0, stacks,
+                v.Auras.Add(new Aura(row.Icon + (stacks > 1 ? (uint)stacks - 1 : 0), !row.IsPermanent && !row.IsFcBuff && s.RemainingTime > 0.05f ? s.RemainingTime : 0, stacks,
                     myId != 0 && s.SourceId == myId, row.StatusCategory == 2, row.CanDispel));
             }
         }
         return v;
     }
 
-    private View Fake(Slot slot, float t)
+    private View Example(Slot slot)
     {
+        if (exampleLanguage != Loc.Lang)
+        {
+            Array.Clear(examples);
+            exampleLanguage = Loc.Lang;
+        }
+        if (examples[(int)slot] is { } cached) return cached;
         var st = data.GetExcelSheet<Lumina.Excel.Sheets.Status>();
         uint Icon(uint id) => st.GetRowOrDefault(id)?.Icon ?? 0;
-        uint[] casts = [26156, 26206, 26190, 26194, 27481];
-        var actions = data.GetExcelSheet<Lumina.Excel.Sheets.Action>();
         var v = new View();
-        float hp;
-        var castPhase = (t * 0.25f + (int)slot * 0.37f) % 1f;
-        var ci = (int)(t * 0.25f + (int)slot) % casts.Length;
-        var casting = MathF.Sin(t * 0.7f + (int)slot) > -0.2f;
-        var me = objects.LocalPlayer;
         switch (slot)
         {
-            case Slot.Player:
-                v.Name = me?.Name.TextValue ?? "Saya";
-                v.Fill = Style.JobColor(me?.ClassJob.RowId ?? 21);
-                v.IsPlayer = true; v.MaxHp = 62_000; v.MaxMp = 10_000; v.Mp = (uint)(10_000 * (0.7f + 0.3f * MathF.Sin(t * 0.4f)));
-                hp = 0.7f + 0.3f * MathF.Sin(t * 0.3f);
-                v.Shield = 0.15f + 0.1f * MathF.Sin(t * 0.5f);
-                v.Auras.Add(new Aura(Icon(48), 0, 0, false, false, false));
-                v.Auras.Add(new Aura(Icon(1871), 30 - t % 30, 0, true, false, false));
-                v.Auras.Add(new Aura(Icon(1221), 20 - t % 20, 0, false, false, false));
-                v.Auras.Add(new Aura(Icon(2674), 12 - t % 12, 3, true, false, false));
-                v.Auras.Add(new Aura(Icon(1195), 0, 0, false, false, false));
-                v.Auras.Add(new Aura(Icon(638), 8 - t % 8, 2, false, true, true));
-                v.Auras.Add(new Aura(Icon(43), 45 - t % 45, 0, false, true, false));
-                break;
             case Slot.Target:
                 v.Name = Capitalize(data.GetExcelSheet<Lumina.Excel.Sheets.BNpcName>().GetRowOrDefault(10448)?.Singular.ToString() ?? "Endsinger");
-                v.Fill = Style.NpcHostile; v.Hostile = true; v.MaxHp = 40_000_000;
-                hp = 0.35f + 0.3f * MathF.Sin(t * 0.25f);
-                v.Auras.Add(new Aura(Icon(1871), 30 - t % 30, 0, true, false, false));
+                v.Fill = Style.NpcHostile;
+                v.Hp = 24_000_000;
+                v.MaxHp = 40_000_000;
                 v.Auras.Add(new Aura(Icon(1221), 0, 0, false, false, false));
-                v.Auras.Add(new Aura(Icon(638), 8 - t % 8, 2, false, true, false));
-                v.Auras.Add(new Aura(Icon(2674), 24 - t % 24, 0, true, true, false));
-                v.Auras.Add(new Aura(Icon(43), 15 - t % 15, 0, true, true, false));
-                v.Auras.Add(new Aura(Icon(1195), 0, 0, false, true, false));
-                v.Auras.Add(new Aura(Icon(1871), 18 - t % 18, 0, false, true, false));
-                v.Auras.Add(new Aura(Icon(1221), 9 - t % 9, 0, false, true, false));
+                v.Auras.Add(new Aura(Icon(2674), 12, 0, true, true, false));
                 break;
             default:
-                v.Name = Loc.Npc("Thancred"); v.Fill = Style.JobColor(21); v.IsPlayer = true;
-                v.MaxHp = 58_000; v.MaxMp = 10_000; v.Mp = (uint)(10_000 * (0.5f + 0.4f * MathF.Sin(t * 0.6f)));
-                hp = 0.8f + 0.2f * MathF.Sin(t * 0.35f);
+                v.IsPlayer = true;
+                v.Name = slot == Slot.Player ? "Saya" : Loc.Npc("Thancred");
+                v.Fill = Style.JobColor(slot == Slot.Player ? 24u : 21u);
+                v.Hp = 48_000;
+                v.MaxHp = 60_000;
+                v.Mp = 7500;
+                v.MaxMp = 10_000;
                 break;
         }
-        v.Hp = (uint)(v.MaxHp * Math.Clamp(hp, 0.02f, 1f));
-        if (casting && actions.GetRowOrDefault(casts[ci]) is { } a)
-        {
-            v.Cast = new CastInfo
-            {
-                Name = a.Name.ToString(), Icon = a.Icon, Pct = castPhase, Total = 4f, Left = (1 - castPhase) * 4f,
-                Interruptible = ci == 3, AttackType = a.AttackType.RowId,
-            };
-        }
+        uint action = slot == Slot.Player ? 135u : 26156u;
+        if (data.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRowOrDefault(action) is { } a)
+            v.Cast = new CastInfo { Name = a.Name.ToString(), Icon = a.Icon, Pct = 0.625f,
+                Total = 4f, Left = 1.5f, AttackType = a.AttackType.RowId };
+        examples[(int)slot] = v;
         return v;
     }
 
@@ -236,19 +227,31 @@ internal sealed class UnitFrames : IDisposable
         if (!cfg.Enabled) return;
 
         var preview = unlocked || ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
-        var t = (float)ImGui.GetTime();
         var me = objects.LocalPlayer;
         var myId = me?.EntityId ?? 0;
         var target = targets.Target;
 
-        View? pv = null, tv = null, tt = null;
-        if (cfg.Player.Enabled) pv = preview ? Fake(Slot.Player, t) : Read(me, myId, cfg.Player.ShowBuffs || cfg.Player.ShowDebuffs);
-        if (cfg.Target.Enabled) tv = preview ? Fake(Slot.Target, t) : Read(target, myId, cfg.Target.ShowBuffs || cfg.Target.ShowDebuffs);
-        if (cfg.TargetOfTarget.Enabled) tt = preview ? Fake(Slot.TargetOfTarget, t) : Read(target?.TargetObject, myId, false);
+        DrawUnit(Slot.Player, cfg.Player, me);
+        DrawUnit(Slot.Target, cfg.Target, target);
+        DrawUnit(Slot.TargetOfTarget, cfg.TargetOfTarget, target?.TargetObject);
 
-        if (pv != null) DrawFrame(Slot.Player, cfg.Player, pv, unlocked);
-        if (tv != null) DrawFrame(Slot.Target, cfg.Target, tv, unlocked);
-        if (tt != null) DrawFrame(Slot.TargetOfTarget, cfg.TargetOfTarget, tt, unlocked);
+        void DrawUnit(Slot slot, UnitFrameConfig frame, IGameObject? actor)
+        {
+            if (!frame.Enabled) return;
+            var view = Read(slot, actor, myId, slot != Slot.TargetOfTarget && (frame.ShowBuffs || frame.ShowDebuffs));
+            if (actor == null && preview && (slot == Slot.Player || target == null)) view = Example(slot);
+            if (view == null) return;
+            // L'onglet de réglage permet de tester le slidecast du joueur même au repos.
+            if (slot == Slot.Player && frame.ShowCast && !view.Dead && view.Cast == null
+                && ImGui.GetFrameCount() - MenuFrame <= 2 && Example(slot).Cast is { } sample)
+            {
+                var elapsed = (float)(ImGui.GetTime() % sample.Total);
+                sample.Pct = elapsed / sample.Total;
+                sample.Left = sample.Total - elapsed;
+                view.Cast = sample;
+            }
+            DrawFrame(slot, frame, view, unlocked);
+        }
     }
 
     private void DrawFrame(Slot slot, UnitFrameConfig cfg, View v, bool unlocked)
@@ -289,7 +292,7 @@ internal sealed class UnitFrames : IDisposable
         var dl = ImGui.GetBackgroundDrawList();
         var min = tl;
         var max = tl + size;
-        var fs = ImGui.GetFontSize() * k * 1.1f;
+        var fs = 24f * k;
 
         // ----- PV (lissés comme « Smooth health » de DelvUI)
         var hpPct = v.Dead || v.MaxHp == 0 ? 0f : Math.Clamp(v.Hp / (float)v.MaxHp, 0f, 1f);
@@ -317,27 +320,29 @@ internal sealed class UnitFrames : IDisposable
             var mh = 10 * k;
             var m0 = new Vector2(min.X, max.Y - mh);
             Style.Bar(dl, m0, max, v.Mp / (float)v.MaxMp, ManaFill);
-            Style.TextIn(dl, Math.Max(8, fs * 0.7f), m0, max, 0.5f, 0xFFFFFFFF, v.Mp.ToString(CultureInfo.InvariantCulture), 0);
+            Style.TextIn(dl, fs, m0, max, 0.5f, 0xFFFFFFFF, v.Mp.ToString(CultureInfo.InvariantCulture), 0);   // gros chiffres qui débordent la fine barre, comme DelvUI
         }
 
         // ----- textes au-dessus du cadre : nom et PV | %
         var pct = (int)Math.Round(hpPct * 100, MidpointRounding.AwayFromZero);
         var hpTxt = ShortHp(v.Hp);   // « 167K », « 24,6M », comme DelvUI ([health:current-short])
-        var hpLabel = v.Dead ? Loc.T("MORT") : $"{hpTxt} | {pct}%";
+        var hpLabel = v.Dead ? Loc.T("MORT") : $"{hpTxt} | {pct}";
         var textY = min.Y - Style.TextSize(fs, "Ag").Y;
-        switch (slot)
+        var hpWidth = Style.TextSize(fs, hpLabel).X;
+        var inset = 5 * k;
+        var name = FitName(v.Name, fs, slot == Slot.TargetOfTarget ? size.X : size.X - hpWidth - 3 * inset);
+        var nameWidth = Style.TextSize(fs, name).X;
+        var nameX = slot switch
         {
-            case Slot.Player:
-                Style.Text(dl, fs, new Vector2(min.X + 5 * k, textY), 0xFFFFFFFF, v.Name);
-                Style.Text(dl, fs, new Vector2(max.X - 5 * k - Style.TextSize(fs, hpLabel).X, textY), 0xFFFFFFFF, hpLabel);
-                break;
-            case Slot.Target:
-                Style.Text(dl, fs, new Vector2(min.X + 5 * k, textY), 0xFFFFFFFF, hpLabel);
-                Style.Text(dl, fs, new Vector2(max.X - 5 * k - Style.TextSize(fs, v.Name).X, textY), 0xFFFFFFFF, v.Name);
-                break;
-            default:
-                Style.Text(dl, fs, new Vector2((min.X + max.X) / 2 - Style.TextSize(fs, v.Name).X / 2, textY), 0xFFFFFFFF, v.Name);
-                break;
+            Slot.Player => min.X + inset,
+            Slot.Target => max.X - inset - nameWidth,
+            _ => (min.X + max.X - nameWidth) / 2,
+        };
+        Style.Text(dl, fs, new Vector2(nameX, textY), 0xFFFFFFFF, name);
+        if (slot != Slot.TargetOfTarget)
+        {
+            var hpX = slot == Slot.Player ? max.X - inset - hpWidth : min.X + inset;
+            Style.Text(dl, fs, new Vector2(hpX, textY), 0xFFFFFFFF, hpLabel);
         }
 
         // ----- incantation
@@ -357,6 +362,17 @@ internal sealed class UnitFrames : IDisposable
                 var half = new Vector2(254 * k / 2, ch / 2);
                 c0 = cc - half; c1 = cc + half;
             }
+            if (slot == Slot.Target && cfg.ShowDebuffs)
+            {
+                var debuffs = v.Auras.Count(a => a.Debuff);
+                var rows = Math.Min(2, (debuffs + 5) / 6);
+                if (rows > 0)
+                {
+                    var shift = MathF.Max(0, c1.Y - (textY - rows * 42 * k));
+                    c0.Y -= shift;
+                    c1.Y -= shift;
+                }
+            }
             DrawCast(dl, slot, cast, c0, c1, k, fs);
         }
 
@@ -367,17 +383,34 @@ internal sealed class UnitFrames : IDisposable
             {
                 case Slot.Player:
                     // Une seule zone collée au cadre, juste au-dessus du nom : débuffs d'abord (bordure si dissipable), puis buffs.
-                    DrawAuras(dl, v.Auras.Where(a => (a.Debuff && cfg.ShowDebuffs) || (!a.Debuff && cfg.ShowBuffs)).OrderByDescending(a => a.Debuff),
-                        min + new Vector2(0, -24) * k, new Vector2(270, 82), true, k, true, false);
+                    DrawAuras(dl, v.Auras, cfg.ShowBuffs, cfg.ShowDebuffs,
+                        min + new Vector2(0, -24) * k, new Vector2(270, 82), k, true);
                     break;
                 case Slot.Target:
                     if (cfg.ShowBuffs)
-                        DrawAuras(dl, v.Auras.Where(a => !a.Debuff), min + new Vector2(278, 4) * k, new Vector2(120, 82), true, k, false, true);
+                        DrawAuras(dl, v.Auras, true, false, min + new Vector2(278, 4) * k, new Vector2(120, 82), k, false);
                     if (cfg.ShowDebuffs)
-                        DrawAuras(dl, v.Auras.Where(a => a.Debuff), min + new Vector2(0, -24) * k, new Vector2(270, 82), true, k, false, true);   // collés au-dessus du nom
+                        DrawAuras(dl, v.Auras, false, true, new Vector2(min.X, textY), new Vector2(270, 82), k, false);
                     break;
             }
         }
+    }
+
+    private static string FitName(string name, float size, float available)
+    {
+        if (name.Length == 0 || Style.TextSize(size, name).X <= available) return name;
+        var remaining = available - Style.TextSize(size, "…").X;
+        if (remaining < 0) return "";
+        var ends = StringInfo.ParseCombiningCharacters(name);
+        var lo = 0;
+        var hi = ends.Length;
+        while (lo + 1 < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (Style.TextSize(size, name[..ends[mid]]).X <= remaining) lo = mid;
+            else hi = mid;
+        }
+        return name[..ends[lo]] + "…";
     }
 
     private static string ShortHp(uint v) =>
@@ -410,8 +443,8 @@ internal sealed class UnitFrames : IDisposable
             var progX = bar0.X + w * Math.Clamp(cast.Pct, 0f, 1f);
             dl.AddRectFilled(bar0, c1, Style.Empty);
             dl.AddRectFilled(new Vector2(zoneX, bar0.Y), c1, Style.WithAlpha(SlideCast, 0.35f));
-            if (progX > bar0.X) dl.AddRectFilled(bar0, new Vector2(MathF.Min(progX, zoneX), c1.Y), col);
-            if (progX > zoneX) dl.AddRectFilled(new Vector2(zoneX, bar0.Y), new Vector2(progX, c1.Y), SlideCast);
+            if (progX > bar0.X) Style.Gradient(dl, bar0, new Vector2(MathF.Min(progX, zoneX), c1.Y), col);
+            if (progX > zoneX) Style.Gradient(dl, new Vector2(zoneX, bar0.Y), new Vector2(progX, c1.Y), SlideCast);
             dl.AddRect(bar0, c1, Style.Black, 0f, ImDrawFlags.None, 1f);
         }
         else Style.Bar(dl, bar0, c1, cast.Pct, col);
@@ -421,40 +454,42 @@ internal sealed class UnitFrames : IDisposable
             dl.AddImage(wrap.Handle, c0, i1);
             dl.AddRect(c0, i1, Style.Black, 0f, ImDrawFlags.None, 1f);
         }
-        var tfs = fs * 0.9f;
         if (slot == Slot.TargetOfTarget)
-            Style.TextIn(dl, tfs, bar0, c1, 0.5f, 0xFFFFFFFF, cast.Name, 5 * k);
+            Style.TextIn(dl, fs, bar0, c1, 0.5f, 0xFFFFFFFF, cast.Name, 5 * k);
         else
         {
-            Style.TextIn(dl, tfs, bar0, c1, 0f, 0xFFFFFFFF, cast.Name, 5 * k);
-            Style.TextIn(dl, tfs, bar0, c1, 1f, 0xFFFFFFFF, cast.Left.ToString("0.0", CultureInfo.InvariantCulture), 5 * k);
+            var time = cast.Left.ToString("0.0", CultureInfo.InvariantCulture);
+            var name = FitName(cast.Name, fs, c1.X - bar0.X - Style.TextSize(fs, time).X - 15 * k);
+            Style.TextIn(dl, fs, bar0, c1, 0f, 0xFFFFFFFF, name, 5 * k);
+            Style.TextIn(dl, fs, bar0, c1, 1f, 0xFFFFFFFF, time, 5 * k);
         }
     }
 
-    /// <summary>
-    /// Liste d'icônes 40 px, écart 2 px, dans une zone ; origine = coin où commence la liste
-    /// (haut-gauche si ça pousse vers le bas, bas-gauche si ça pousse vers le haut). Mes statuts d'abord si mineFirst.
-    /// </summary>
-    private void DrawAuras(ImDrawListPtr dl, IEnumerable<Aura> list, Vector2 origin, Vector2 area, bool up, float k, bool dispelBorder, bool mineFirst)
+    // Joueur : débuffs en premier. Cible : mes effets en premier. Chaque catégorie conserve l'ordre du jeu.
+    private void DrawAuras(ImDrawListPtr dl, List<Aura> auras, bool buffs, bool debuffs, Vector2 origin,
+        Vector2 area, float k, bool player)
     {
         var icon = 40 * k;
         var pad = 2 * k;
-        var perRow = Math.Max(1, (int)((area.X * k + pad) / (icon + pad)));
-        var rows = Math.Max(1, (int)((area.Y * k + pad) / (icon + pad)));
-        var items = mineFirst ? list.OrderByDescending(a => a.Mine).ToList() : list.ToList();
-        var fs = ImGui.GetFontSize() * k;
-        for (var i = 0; i < items.Count && i < perRow * rows; i++)
+        var perRow = Math.Max(1, (int)((area.X + 2) / 42));
+        var capacity = perRow * Math.Max(1, (int)((area.Y + 2) / 42));
+        var fs = 24f * k;
+        var i = 0;
+        for (var pass = 0; pass < 2; pass++)
+        foreach (var a in auras)
         {
-            var a = items[i];
+            if (i == capacity) return;
+            if ((a.Debuff ? !debuffs : !buffs) || (player ? a.Debuff : a.Mine) != (pass == 0)) continue;
             var col = i % perRow;
             var row = i / perRow;
             var x = origin.X + col * (icon + pad);
-            var y = up ? origin.Y - icon - row * (icon + pad) : origin.Y + row * (icon + pad);
+            var y = origin.Y - icon - row * (icon + pad);
+            i++;
             var p0 = new Vector2(x, y);
             var p1 = p0 + new Vector2(icon);
             if (!textures.TryGetFromGameIcon(new GameIconLookup(a.Icon), out var tex) || !tex.TryGetWrap(out var wrap, out _) || wrap == null) continue;
             dl.AddImage(wrap.Handle, p0, p1, Plugin.StatusUv0, Plugin.StatusUv1);
-            if (dispelBorder && a.Debuff && a.Dispel) dl.AddRect(p0, p1, DispelBorder, 0f, ImDrawFlags.None, 2f);
+            if (player && a.Debuff && a.Dispel) dl.AddRect(p0, p1, DispelBorder, 0f, ImDrawFlags.None, 2f);
             else dl.AddRect(p0, p1, a.Mine ? OwnedBorder : Style.Black, 0f, ImDrawFlags.None, 1f);
             if (a.Left > 0)
             {

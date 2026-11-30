@@ -192,10 +192,7 @@ internal sealed class BossBar
             // Barre plate, angles droits, bordure noire fine (style DelvUI)
             var b0 = new Vector2(x0, y);
             var b1 = new Vector2(x1, y + h);
-            dl.AddRectFilled(b0, b1, 0x99000000);
-            if (hpPct > 0.002f)
-                dl.AddRectFilled(b0, new Vector2(b0.X + w * hpPct, b1.Y), 0xFF2E30B8);
-            dl.AddRect(b0, b1, 0xFF000000, 0f, ImDrawFlags.None, 1f);
+            Style.Bar(dl, b0, b1, hpPct, Style.NpcHostile, 0x99000000);
             y += h;
 
             // Bonus / malus du boss : durée sur l'icône (style DelvUI), les tiens d'abord en doré
@@ -231,10 +228,7 @@ internal sealed class BossBar
                 var cx = showSt ? stEnd + 6 : x0;               // juste après la dernière icône
                 var c0 = new Vector2(cx, cy);
                 var c1 = new Vector2(x1, cy + castH);
-                var cw = c1.X - c0.X;
-                dl.AddRectFilled(c0, c1, 0x99000000);
-                dl.AddRectFilled(c0, new Vector2(c0.X + cw * castPct, c1.Y), interruptible ? 0xFFD060C8u : 0xFFDB9A29u);
-                dl.AddRect(c0, c1, 0xFF000000, 0f, ImDrawFlags.None, 1f);
+                Style.Bar(dl, c0, c1, castPct, interruptible ? Style.CastInterruptible : Style.CastFill, 0x99000000);
                 var ns = ImGui.CalcTextSize(castName) * (fs / baseFs);
                 Plugin.Outlined(dl, fs, new Vector2(c0.X + 6, c0.Y + (castH - ns.Y) / 2), 0xFFFFFFFF, castName);
                 var lt = $"{castLeft:0.0}";

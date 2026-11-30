@@ -78,6 +78,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     internal readonly UnitFrames Units;
     internal readonly JobGauges Gauges;
     internal readonly Extras Extras;
+    private readonly IFontHandle? frameFont;
     private readonly IFontHandle? font;   // Expressway (copie privée), sinon la police du jeu
     private readonly Diag diag;
     private (uint bar, uint slot)? pendingClick;
@@ -108,7 +109,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Units = new UnitFrames(this, objectTable, targetManager, dataManager, textureProvider, gameGui, condition);
         Gauges = new JobGauges(this, jobGauges, objectTable, dataManager, textureProvider, gameGui);
         Extras = new Extras(this, objectTable, partyList, dataManager, textureProvider, gameGui, condition, interop, log);
-        font = LoadDelvUIFont();
+        font = LoadDelvUIFont(18);
+        frameFont = LoadDelvUIFont(24);   // textes des cadres et jauges : net en grand, comme DelvUI
         diag = new Diag(toastGui, keyState, targetManager, log, condition, clientState,
             Path.Combine(Pi.ConfigDirectory.Parent!.FullName, "SayaBar.etat.json"));
 
@@ -125,7 +127,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         float.IsFinite(v) ? Math.Clamp(v, min, max) : fallback;
 
     // Police de DelvUI, lue directement dans son dossier (pas de copie). Absente : police normale.
-    private IFontHandle? LoadDelvUIFont()
+    private IFontHandle? LoadDelvUIFont(float sizePx)
     {
         try
         {
@@ -146,13 +148,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
             {
                 log.Info("[SayaBar] Expressway absente : police du jeu (Axis).");
                 return Pi.UiBuilder.FontAtlas.NewGameFontHandle(new Dalamud.Interface.GameFonts.GameFontStyle(
-                    Dalamud.Interface.GameFonts.GameFontFamily.Axis, 18f));
+                    Dalamud.Interface.GameFonts.GameFontFamily.Axis, sizePx));
             }
             log.Info($"[SayaBar] police : {path}");
             return Pi.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
                 tk.AddFontFromFile(path, new SafeFontConfig
                 {
-                    SizePx = 18,
+                    SizePx = sizePx,
                     // latin + accents + Latin étendu A (œ…) + ponctuation (… « »), terminé par 0
                     GlyphRanges = [0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0],
                 })));
@@ -216,6 +218,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Pi.LanguageChanged -= OnLanguageChanged;
         windows.RemoveAllWindows();
         font?.Dispose();
+        frameFont?.Dispose();
         diag.Dispose();
         Units.Dispose();
         Gauges.Dispose();
@@ -324,8 +327,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         Guard("groupe", () => Party.Draw(!Cfg.Locked));
         Guard("boss", () => Boss.Draw(!Cfg.Locked));
-        Guard("cadres", () => Units.Draw(!Cfg.Locked));
-        Guard("jauges", () => Gauges.Draw(!Cfg.Locked));
+        using (frameFont is { Available: true } && !japanese ? frameFont.Push() : null)
+        {
+            Guard("cadres", () => Units.Draw(!Cfg.Locked));
+            Guard("jauges", () => Gauges.Draw(!Cfg.Locked));
+        }
         Guard("extras", () => Extras.Draw(!Cfg.Locked));
     }
 

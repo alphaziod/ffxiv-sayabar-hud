@@ -73,6 +73,7 @@ internal static class Style
         dl.AddText(font, size, pos, col, txt);
     }
 
+    // Même police (Expressway) à une autre taille : les largeurs sont proportionnelles, on mesure avec la police courante.
     internal static Vector2 TextSize(float size, string txt) => ImGui.CalcTextSize(txt) * (size / ImGui.GetFontSize());
 
     /// <summary>Texte aligné dans un rectangle : h = 0 gauche, 0.5 centre, 1 droite (vertical toujours centré).</summary>
@@ -88,16 +89,27 @@ internal static class Style
     {
         dl.AddRectFilled(min, max, bg ?? Empty);
         fill = Math.Clamp(float.IsFinite(fill) ? fill : 0, 0, 1);
-        if (fill > 0) dl.AddRectFilled(min, new Vector2(min.X + (max.X - min.X) * fill, max.Y), fillCol);
+        if (fill > 0) Gradient(dl, min, new Vector2(min.X + (max.X - min.X) * fill, max.Y), fillCol);
         if (border) dl.AddRect(min, max, Black, 0f, ImDrawFlags.None, 1f);
+    }
+
+    /// <summary>Remplissage avec un léger dégradé vertical (plus sombre en haut), comme les barres de DelvUI.</summary>
+    internal static void Gradient(ImDrawListPtr dl, Vector2 min, Vector2 max, uint col)
+    {
+        var a = col & 0xFF000000;
+        uint Tone(int shift, float scale, float offset) =>
+            (uint)MathF.Round(((col >> shift) & 255) * scale + offset) << shift;
+        var top = a | Tone(16, .70f, 0) | Tone(8, .70f, 0) | Tone(0, .70f, 0);
+        var bottom = a | Tone(16, .90f, 25.5f) | Tone(8, .90f, 25.5f) | Tone(0, .90f, 25.5f);
+        dl.AddRectFilledMultiColor(min, max, top, top, bottom, bottom);
     }
 
     /// <summary>Petite case pleine/vide (charges, piles) façon DelvUI.</summary>
     internal static void Chunk(ImDrawListPtr dl, Vector2 min, Vector2 max, bool on, uint col, float partial = 0)
     {
         dl.AddRectFilled(min, max, Empty);
-        if (on) dl.AddRectFilled(min, max, col);
-        else if (partial > 0) dl.AddRectFilled(min, new Vector2(min.X + (max.X - min.X) * Math.Clamp(partial, 0, 1), max.Y), PartialFill);
+        if (on) Gradient(dl, min, max, col);
+        else if (partial > 0) Gradient(dl, min, new Vector2(min.X + (max.X - min.X) * Math.Clamp(partial, 0, 1), max.Y), PartialFill);
         dl.AddRect(min, max, Black, 0f, ImDrawFlags.None, 1f);
     }
 

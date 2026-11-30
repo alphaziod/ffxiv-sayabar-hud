@@ -25,7 +25,7 @@ internal static class HT
     }
 
     internal static float FontFor(Vector2 min, Vector2 max, float k) =>
-        MathF.Min(ImGui.GetFontSize() * k, (max.Y - min.Y) * 0.85f);
+        MathF.Min(24f * k, (max.Y - min.Y) + 5f * k);
 
     // ---------- Dessin ----------
 
@@ -34,11 +34,11 @@ internal static class HT
     {
         var on = left > 0.05f && total > 0;
         Style.Bar(dl, min, max, on ? left / total : 0, col);
-        if (on && label)
-            Style.TextIn(dl, FontFor(min, max, k), min, max, 0.5f, 0xFFFFFFFF, Secs(left));
+        if (label)   // comme DelvUI : entier centré, « 0 » quand c'est inactif
+            Style.TextIn(dl, FontFor(min, max, k), min, max, 0.5f, 0xFFFFFFFF, on ? Secs(left) : "0");
     }
 
-    internal static string Secs(float s) => s >= 60 ? $"{(int)(s / 60)}m" : s >= 10 ? $"{(int)MathF.Ceiling(s)}" : $"{MathF.Ceiling(s * 10) / 10:0.0}";
+    internal static string Secs(float s) => s >= 60 ? $"{(int)(s / 60)}m" : $"{(int)MathF.Ceiling(s)}";
 
     /// <summary>Barre de ressource : remplissage value/max, nombre au centre.</summary>
     internal static void Value(ImDrawListPtr dl, Vector2 min, Vector2 max, float value, float maxValue, uint col, float k, bool label = true)
@@ -63,9 +63,9 @@ internal static class HT
             var a = new Vector2(MathF.Round(min.X + i * (cw + gap)), min.Y);
             var b = new Vector2(i == count - 1 ? max.X : MathF.Round(min.X + i * (cw + gap) + cw), max.Y);
             dl.AddRectFilled(a, b, Style.Empty);
-            if (i < filled) dl.AddRectFilled(a, b, colorOf?.Invoke(i) ?? col);
+            if (i < filled) Style.Gradient(dl, a, b, colorOf?.Invoke(i) ?? col);
             else if (i == filled && partial > 0)
-                dl.AddRectFilled(a, new Vector2(a.X + (b.X - a.X) * Math.Clamp(partial, 0, 1), b.Y), partialCol ?? Style.PartialFill);
+                Style.Gradient(dl, a, new Vector2(a.X + (b.X - a.X) * Math.Clamp(partial, 0, 1), b.Y), partialCol ?? Style.PartialFill);
             dl.AddRect(a, b, Style.Black, 0f, ImDrawFlags.None, 1f);
         }
         if (glow is uint g) Glow(dl, min, max, g);

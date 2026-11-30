@@ -356,7 +356,7 @@ internal sealed class PartyFrames
         {
             var muted = Lerp(role, (60, 60, 64), 0.15f);
             var fill = hpPct < 0.5f ? Lerp(muted, (215, 60, 45), Math.Clamp((0.5f - hpPct) / 0.35f, 0f, 1f)) : muted;
-            dl.AddRectFilled(b0, new Vector2(b0.X + bw * hpPct, b1.Y), Rgba(fill, alpha));
+            Style.Gradient(dl, b0, new Vector2(b0.X + bw * hpPct, b1.Y), Rgba(fill, alpha));
             if (m.Shield > 0.001f)
             {
                 var s0 = b0.X + bw * hpPct;
