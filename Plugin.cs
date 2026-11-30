@@ -236,6 +236,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private void OnUpdate(IFramework _)
     {
         Party.Update();
+        Units.Update();
         if (pendingClick is not { } c) return;
         pendingClick = null;
         if (ShouldHide()) return;                       // déconnexion, zone, cinématique : clic jeté

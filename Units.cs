@@ -92,12 +92,20 @@ internal sealed class UnitFrames : IDisposable
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
+    private ulong? pendingTarget, pendingFocus;   // clics sur un cadre, appliqués sur le thread du jeu (Update)
 
     public UnitFrames(Plugin plugin, IObjectTable objects, ITargetManager targets, IDataManager data, ITextureProvider textures,
         IGameGui gui, ICondition condition)
     {
         this.plugin = plugin; this.objects = objects; this.targets = targets; this.data = data; this.textures = textures;
         this.gui = gui; this.condition = condition;
+    }
+
+    // Changement de cible sur le thread du jeu (appelé par Plugin.OnUpdate).
+    public void Update()
+    {
+        if (pendingTarget is { } t) { pendingTarget = null; if (objects.SearchById(t) is { } o) targets.Target = o; }
+        if (pendingFocus is { } f) { pendingFocus = null; if (objects.SearchById(f) is { } o) targets.FocusTarget = o; }
     }
 
     public void Dispose()
@@ -253,6 +261,18 @@ internal sealed class UnitFrames : IDisposable
         var tl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
         var disp = tl - defTl;                       // déplacement par rapport à DelvUI : les éléments non ancrés suivent
 
+        if (!unlocked && v.Id != 0)
+        {
+            // Zone cliquable invisible sur le cadre : clic gauche = cibler, clic droit = cible focus (comme le groupe).
+            // Au-dessus d'une fenêtre du jeu, elle laisse passer la souris.
+            if (Style.Canvas($"###SayaUnitClick{(int)slot}", tl, size, false, plugin.MouseOverGameWindow, out _, out _)
+                && !plugin.MouseOverGameWindow && ImGui.IsWindowHovered())
+            {
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) pendingTarget = v.Id;
+                else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) pendingFocus = v.Id;
+            }
+            ImGui.End();
+        }
         if (unlocked)
         {
             if (Style.Canvas($"###SayaUnit{(int)slot}", tl, size, true, false, out _, out var moved))
