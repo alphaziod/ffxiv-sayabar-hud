@@ -1,0 +1,121 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Plugin.Services;
+
+namespace SayaBar;
+
+// Jauges de job façon DelvUI. Une classe par job dans Gauges/<Job>.cs, qui implémente IJobGauge ;
+// JobGauges les trouve toutes seules (réflexion) et dessine celle du job actuel.
+
+[Serializable]
+public sealed class GaugesConfig
+{
+    public bool Enabled = true;
+    public bool HideNative = true;          // cache la jauge du jeu (JobHud*) quand la nôtre est affichée
+    public float X = -1, Y = -1;            // coin haut-gauche ; -1 = position par défaut (au-dessus du cadre joueur)
+    public float Scale = 1f;
+}
+
+/// <summary>Ce qu'une jauge reçoit pour se dessiner.</summary>
+internal sealed class GaugeContext
+{
+    public required IJobGauges Gauges { get; init; }
+    public required IObjectTable Objects { get; init; }
+    public required IDataManager Data { get; init; }
+    public required ITextureProvider Textures { get; init; }
+    public required bool Preview { get; init; }   // aperçu (menu ouvert / « Tout afficher ») : valeurs animées, pas de lecture du jeu
+    public required float Time { get; init; }     // secondes, pour animer l'aperçu
+}
+
+internal interface IJobGauge
+{
+    /// <summary>Ids de ClassJob couverts (ex. [6, 24] pour Élémentaliste + Mage blanc).</summary>
+    uint[] Jobs { get; }
+    /// <summary>Addons natifs à cacher quand cette jauge est affichée (ex. ["JobHudWHM0"]).</summary>
+    string[] NativeAddons { get; }
+    /// <summary>Taille totale à l'échelle 1 (largeur, hauteur) : sert à placer la toile.</summary>
+    Vector2 Size { get; }
+    /// <summary>Dessine à partir de « origin » (coin haut-gauche), à l'échelle « k ».</summary>
+    void Draw(GaugeContext ctx, ImDrawListPtr dl, Vector2 origin, float k);
+}
+
+internal sealed class JobGauges : IDisposable
+{
+    internal static int MenuFrame = -10;
+    private readonly Plugin plugin;
+    private readonly IJobGauges jobGauges;
+    private readonly IObjectTable objects;
+    private readonly IDataManager data;
+    private readonly ITextureProvider textures;
+    private readonly IGameGui gui;
+    private readonly IJobGauge[] all;
+    private readonly HashSet<string> hidden = [];
+
+    public JobGauges(Plugin plugin, IJobGauges jobGauges, IObjectTable objects, IDataManager data, ITextureProvider textures, IGameGui gui)
+    {
+        this.plugin = plugin; this.jobGauges = jobGauges; this.objects = objects; this.data = data; this.textures = textures; this.gui = gui;
+        all = typeof(JobGauges).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(IJobGauge).IsAssignableFrom(t))
+            .Select(t => (IJobGauge)Activator.CreateInstance(t)!).ToArray();
+    }
+
+    internal IJobGauge? For(uint job) => all.FirstOrDefault(g => g.Jobs.Contains(job));
+
+    public void Draw(bool unlocked)
+    {
+        var cfg = plugin.Cfg.Gauges;
+        var job = objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        var gauge = cfg.Enabled ? For(job) : null;
+
+        // jauge native : cachée seulement si la nôtre est dessinée, réaffichée sinon
+        var want = gauge != null && cfg.HideNative ? gauge.NativeAddons : [];
+        foreach (var a in hidden.Except(want).ToArray()) { Style.SetNativeVisible(gui, a, true); hidden.Remove(a); }
+        foreach (var a in want) { Style.SetNativeVisible(gui, a, false); hidden.Add(a); }
+
+        if (gauge == null) return;
+        var k = Math.Clamp(cfg.Scale, 0.5f, 3f);
+        var size = gauge.Size * k;
+        var vp = ImGui.GetMainViewport();
+        var pos = cfg.X < 0 ? vp.Pos + new Vector2(vp.Size.X / 2 - 241 - size.X / 2 + 135, vp.Size.Y / 2 + 425 - 50 - size.Y - 8) : new Vector2(cfg.X, cfg.Y);
+        var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
+        if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))
+        {
+            var ctx = new GaugeContext { Gauges = jobGauges, Objects = objects, Data = data, Textures = textures, Preview = preview, Time = (float)ImGui.GetTime() };
+            gauge.Draw(ctx, dl, ImGui.GetWindowPos(), k);
+            if (unlocked && Plugin.Moved(moved, pos)) { cfg.X = moved.X; cfg.Y = moved.Y; plugin.Save(); }
+        }
+        ImGui.End();
+    }
+
+    internal static bool DrawMenu(GaugesConfig cfg)
+    {
+        MenuFrame = ImGui.GetFrameCount();
+        var changed = false;
+        var en = cfg.Enabled;
+        if (ImGui.Checkbox(Loc.T("Afficher la jauge de job"), ref en)) { cfg.Enabled = en; changed = true; }
+        var hn = cfg.HideNative;
+        if (ImGui.Checkbox(Loc.T("Cacher la jauge du jeu"), ref hn)) { cfg.HideNative = hn; changed = true; }
+        var k = cfg.Scale;
+        if (ImGui.SliderFloat(Loc.T("Échelle##jauge"), ref k, 0.5f, 3f, "%.2f")) { cfg.Scale = k; changed = true; }
+        if (ImGui.Button(Loc.T("Remettre à la place par défaut##jauge"))) { cfg.X = cfg.Y = -1; changed = true; }
+        return changed;
+    }
+
+    public void Dispose()
+    {
+        foreach (var a in hidden) Style.SetNativeVisible(gui, a, true);
+        hidden.Clear();
+    }
+}
+
+internal static partial class Loc
+{
+    private static readonly Dictionary<string, (string en, string ja, string de)> GaugesTexts = new()
+    {
+        ["Jauges de job"] = ("Job gauges", "ジョブゲージ", "Jobleisten"),
+        ["Afficher la jauge de job"] = ("Show the job gauge", "ジョブゲージを表示", "Jobleiste anzeigen"),
+        ["Cacher la jauge du jeu"] = ("Hide the game's gauge", "ゲームのゲージを隠す", "Spieleigene Leiste ausblenden"),
+        ["Échelle"] = ("Scale", "拡大率", "Skalierung"),
+        ["Remettre à la place par défaut"] = ("Reset to the default position", "初期位置に戻す", "Auf Standardposition zurücksetzen"),
+    };
+}

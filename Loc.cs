@@ -2,7 +2,7 @@ namespace SayaBar;
 
 // Traductions : le texte français sert de clé ; anglais, japonais et allemand à côté.
 // La langue suit celle de Dalamud : fr, de, ja, sinon anglais (les 4 langues du jeu).
-internal static class Loc
+internal static partial class Loc
 {
     public static string Lang { get; set; } = "en";
 
@@ -112,11 +112,26 @@ internal static class Loc
         var cut = fr.IndexOf("##", StringComparison.Ordinal);
         var head = cut < 0 ? fr : fr[..cut];
         var tail = cut < 0 ? "" : fr[cut..];
-        if (!Texts.TryGetValue(head, out var t)) return fr;
+        if (!Texts.TryGetValue(head, out var t) && !TryModule(head, out t)) return fr;
         return (Lang switch { "ja" => t.ja, "de" => t.de, _ => t.en }) + tail;
     }
 
     public static string F(string fr, params object[] args) => string.Format(T(fr), args);
+
+    // Chaque module ajoute ses textes dans son propre fichier :
+    //   internal static partial class Loc { private static readonly Dictionary<string, (string en, string ja, string de)> XxxTexts = new() { … }; }
+    // Ils sont retrouvés ici une fois (tous les champs statiques de ce type, sauf Texts).
+    private static Dictionary<string, (string en, string ja, string de)>[]? modules;
+    private static bool TryModule(string fr, out (string en, string ja, string de) t)
+    {
+        modules ??= typeof(Loc).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Where(f => f.Name != nameof(Texts) && f.FieldType == typeof(Dictionary<string, (string en, string ja, string de)>))
+            .Select(f => (Dictionary<string, (string en, string ja, string de)>)f.GetValue(null)!).ToArray();
+        foreach (var d in modules)
+            if (d.TryGetValue(fr, out t)) return true;
+        t = default;
+        return false;
+    }
 
     // Noms du faux groupe de l'aperçu, par langue.
     public static string Npc(string fr) => Lang switch

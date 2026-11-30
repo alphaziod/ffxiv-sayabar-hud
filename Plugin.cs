@@ -52,6 +52,8 @@ public sealed class Config : IPluginConfiguration
     public List<BarConfig> Bars = [];   // rempli après chargement (même raison que Rows)
     public PartyConfig Party = new();
     public BossConfig Boss = new();
+    public UnitsConfig Units = new();
+    public GaugesConfig Gauges = new();
 }
 
 internal readonly record struct Cell(uint Bar, uint Slot, bool Empty);
@@ -72,7 +74,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly ConfigWindow configWindow;
     internal readonly PartyFrames Party;
     internal readonly BossBar Boss;
+    internal readonly UnitFrames Units;
+    internal readonly JobGauges Gauges;
     private readonly IFontHandle? font;   // Expressway, la police de DelvUI
+    private readonly Diag diag;
     private (uint bar, uint slot)? pendingClick;
     private readonly HashSet<string> loggedHints = [];
     private readonly Dictionary<string, List<List<Cell>>> layoutCache = [];
@@ -82,7 +87,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     public Plugin(IDalamudPluginInterface pluginInterface, ITextureProvider textureProvider, IFramework framework,
         ICommandManager commandManager, ICondition condition, IGameGui gameGui, IClientState clientState, IPluginLog log,
-        IPartyList partyList, IObjectTable objectTable, ITargetManager targetManager, IDataManager dataManager)
+        IPartyList partyList, IObjectTable objectTable, ITargetManager targetManager, IDataManager dataManager,
+        IToastGui toastGui, IKeyState keyState, IJobGauges jobGauges)
     {
         Pi = pluginInterface;
         textures = textureProvider;
@@ -97,7 +103,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Cfg = LoadConfig();
         Party = new PartyFrames(this, partyList, objectTable, targetManager, textureProvider, dataManager);
         Boss = new BossBar(this, objectTable, dataManager, condition, textureProvider);
+        Units = new UnitFrames(this, objectTable, targetManager, dataManager, textureProvider, gameGui, condition);
+        Gauges = new JobGauges(this, jobGauges, objectTable, dataManager, textureProvider, gameGui);
         font = LoadDelvUIFont();
+        diag = new Diag(toastGui, keyState, targetManager, log, condition, clientState,
+            Path.Combine(Pi.ConfigDirectory.Parent!.FullName, "SayaBar.etat.json"));
 
         configWindow = new ConfigWindow(this);
         windows.AddWindow(configWindow);
@@ -189,6 +199,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Pi.LanguageChanged -= OnLanguageChanged;
         windows.RemoveAllWindows();
         font?.Dispose();
+        diag.Dispose();
+        Units.Dispose();
+        Gauges.Dispose();
     }
 
     internal void Save()
@@ -271,6 +284,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private void Draw()
     {
         windows.Draw();
+        diag.Sample();
         var japanese = Loc.Lang == "ja" || clientState.ClientLanguage == Dalamud.Game.ClientLanguage.Japanese;
         using var pushed = font is { Available: true } && !japanese ? font.Push() : null;
         if (ShouldHide()) return;
@@ -291,6 +305,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         Guard("groupe", () => Party.Draw(!Cfg.Locked));
         Guard("boss", () => Boss.Draw(!Cfg.Locked));
+        Guard("cadres", () => Units.Draw(!Cfg.Locked));
+        Guard("jauges", () => Gauges.Draw(!Cfg.Locked));
     }
 
     private void DrawBar(int index, BarConfig bar, RaptureHotbarModule* hb, ActionManager* am)
@@ -679,6 +695,8 @@ internal sealed class ConfigWindow : Window
         ImGui.Separator();
         if (ImGui.Selectable($"{(cfg.Party.Enabled ? "● " : "○ ")}{Loc.T("Groupe")}##party", selected == -1)) selected = -1;
         if (ImGui.Selectable($"{(cfg.Boss.Enabled ? "● " : "○ ")}{Loc.T("Boss")}##boss", selected == -2)) selected = -2;
+        if (ImGui.Selectable($"{(cfg.Units.Enabled ? "● " : "○ ")}{Loc.T("Cadres joueur / cible")}##units", selected == -3)) selected = -3;
+        if (ImGui.Selectable($"{(cfg.Gauges.Enabled ? "● " : "○ ")}{Loc.T("Jauges de job")}##gauges", selected == -4)) selected = -4;
         ImGui.Spacing();
         if (ImGui.Button(Loc.T("+ Nouvelle barre"), new Vector2(-1, 0)))
         {
@@ -689,6 +707,20 @@ internal sealed class ConfigWindow : Window
         ImGui.EndChild();
         ImGui.SameLine();
 
+        if (selected == -3)
+        {
+            ImGui.BeginChild("##units", Vector2.Zero, false);
+            if (UnitFrames.DrawMenu(cfg.Units)) plugin.Save();
+            ImGui.EndChild();
+            return;
+        }
+        if (selected == -4)
+        {
+            ImGui.BeginChild("##gauges", Vector2.Zero, false);
+            if (JobGauges.DrawMenu(cfg.Gauges)) plugin.Save();
+            ImGui.EndChild();
+            return;
+        }
         if (selected == -2)
         {
             ImGui.BeginChild("##boss", Vector2.Zero, false);
