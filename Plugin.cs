@@ -518,6 +518,21 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Outlined(dl, fs, p1 - ts - new Vector2(4, 2), charges > 0 ? 0xFFFFFFFF : 0xFF6060FF, txt);
         }
 
+        // Objets (potions, sacs, objets clés…) : quantité possédée en bas à droite, rouge à 0, comme la barre native.
+        // Sur la barre, un objet HQ porte l'id + 1 000 000.
+        if (type is RaptureHotbarModule.HotbarSlotType.Item or RaptureHotbarModule.HotbarSlotType.EventItem)
+        {
+            var inv = InventoryManager.Instance();
+            if (inv != null)
+            {
+                var hq = actionId >= 1_000_000 && actionId < 2_000_000;
+                var count = inv->GetInventoryItemCount(hq ? actionId - 1_000_000 : actionId, hq);
+                var txt = count.ToString();
+                var ts = ImGui.CalcTextSize(txt);
+                Outlined(dl, fs, p1 - ts - new Vector2(4, 2), count > 0 ? 0xFFFFFFFF : 0xFF6060FF, txt);
+            }
+        }
+
         if (bar.ShowKeybinds)
         {
             var hint = slot->KeybindHintString;
