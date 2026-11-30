@@ -31,7 +31,7 @@ public sealed class UnitsConfig
     public bool HideNativeCast = true;    // cache la barre d'incantation du jeu (« _CastBar »)
     public UnitFrameConfig Player = new();
     public UnitFrameConfig Target = new();
-    public UnitFrameConfig TargetOfTarget = new() { ShowBuffs = false, ShowDebuffs = false };
+    public UnitFrameConfig TargetOfTarget = new() { ShowBuffs = false, ShowDebuffs = false, ShowCast = false };
 }
 
 internal sealed class UnitFrames : IDisposable
@@ -322,7 +322,7 @@ internal sealed class UnitFrames : IDisposable
 
         // ----- textes au-dessus du cadre : nom et PV | %
         var pct = (int)Math.Round(hpPct * 100, MidpointRounding.AwayFromZero);
-        var hpTxt = slot == Slot.Player ? Spaced(v.Hp) : Style.Short(v.Hp);
+        var hpTxt = ShortHp(v.Hp);   // « 167K », « 24,6M », comme DelvUI ([health:current-short])
         var hpLabel = v.Dead ? Loc.T("MORT") : $"{hpTxt} | {pct}%";
         var textY = min.Y - Style.TextSize(fs, "Ag").Y;
         switch (slot)
@@ -366,22 +366,23 @@ internal sealed class UnitFrames : IDisposable
             switch (slot)
             {
                 case Slot.Player:
-                    if (cfg.ShowBuffs)
-                        DrawAuras(dl, v.Auras.Where(a => !a.Debuff), min + new Vector2(0, -24) * k, new Vector2(270, 82), true, k, false, false);
-                    if (cfg.ShowDebuffs)
-                        DrawAuras(dl, v.Auras.Where(a => a.Debuff), screenC + new Vector2(480, -580) + disp, new Vector2(400, 82), false, k, true, false);
+                    // Une seule zone collée au cadre, juste au-dessus du nom : débuffs d'abord (bordure si dissipable), puis buffs.
+                    DrawAuras(dl, v.Auras.Where(a => (a.Debuff && cfg.ShowDebuffs) || (!a.Debuff && cfg.ShowBuffs)).OrderByDescending(a => a.Debuff),
+                        min + new Vector2(0, -24) * k, new Vector2(270, 82), true, k, true, false);
                     break;
                 case Slot.Target:
                     if (cfg.ShowBuffs)
                         DrawAuras(dl, v.Auras.Where(a => !a.Debuff), min + new Vector2(278, 4) * k, new Vector2(120, 82), true, k, false, true);
                     if (cfg.ShowDebuffs)
-                        DrawAuras(dl, v.Auras.Where(a => a.Debuff), min + new Vector2(0, -85) * k, new Vector2(292, 82), true, k, false, true);
+                        DrawAuras(dl, v.Auras.Where(a => a.Debuff), min + new Vector2(0, -24) * k, new Vector2(270, 82), true, k, false, true);   // collés au-dessus du nom
                     break;
             }
         }
     }
 
-    private static string Spaced(uint v) => v.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ');
+    private static string ShortHp(uint v) =>
+        v >= 1_000_000 ? (v / 1_000_000f).ToString("0.0", CultureInfo.CurrentCulture) + "M"
+        : v >= 10_000 ? $"{(int)MathF.Round(v / 1000f)}K" : v.ToString(CultureInfo.InvariantCulture);
 
     private void DrawCast(ImDrawListPtr dl, Slot slot, CastInfo cast, Vector2 c0, Vector2 c1, float k, float fs)
     {
