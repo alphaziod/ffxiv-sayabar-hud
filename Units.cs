@@ -98,7 +98,7 @@ internal sealed class UnitFrames : IDisposable
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
-    private ulong? pendingTarget, pendingFocus;
+    private ulong? pendingTarget, pendingMenu;   // clic gauche = cibler ; clic droit = menu natif du jeu (examiner, carte d'aventurier…)
     private (uint id, uint source)? pendingStatusOff;   // clic droit sur un de tes buffs
     private bool editing;                                // mode édition : pas d'interaction avec les icônes   // clics sur un cadre, appliqués sur le thread du jeu (Update)
 
@@ -113,7 +113,12 @@ internal sealed class UnitFrames : IDisposable
     public void Update()
     {
         if (pendingTarget is { } t) { pendingTarget = null; if (objects.SearchById(t) is { } o) targets.Target = o; }
-        if (pendingFocus is { } f) { pendingFocus = null; if (objects.SearchById(f) is { } o) targets.FocusTarget = o; }
+        if (pendingMenu is { } m)
+        {
+            pendingMenu = null;
+            if (objects.SearchById(m) is { } o)
+                unsafe { FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentHUD.Instance()->OpenContextMenuFromTarget((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)o.Address); }
+        }
         if (pendingStatusOff is { } so)
         {
             pendingStatusOff = null;
@@ -277,13 +282,13 @@ internal sealed class UnitFrames : IDisposable
 
         if (!unlocked && v.Id != 0)
         {
-            // Zone cliquable invisible sur le cadre : clic gauche = cibler, clic droit = cible focus (comme le groupe).
+            // Zone cliquable invisible sur le cadre : clic gauche = cibler, clic droit = menu natif du jeu (comme DelvUI).
             // Au-dessus d'une fenêtre du jeu, elle laisse passer la souris.
             if (Style.Canvas($"###SayaUnitClick{(int)slot}", tl, size, false, plugin.MouseOverGameWindow, out _, out _)
                 && !plugin.MouseOverGameWindow && ImGui.IsWindowHovered())
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) pendingTarget = v.Id;
-                else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) pendingFocus = v.Id;
+                else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) pendingMenu = v.Id;
             }
             ImGui.End();
         }
