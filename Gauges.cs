@@ -81,6 +81,7 @@ internal sealed class JobGauges : IDisposable
         // Défaut = l'emplacement de la jauge dans le DelvUI de l'utilisatrice (White Mage.json : centre de l'écran + (56, 450)),
         // point qui sert de milieu du BAS de la jauge, pour tous les jobs : sous la barre d'incantation, à droite du cadre joueur.
         var pos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(size.X / 2, size.Y) : new Vector2(cfg.X, cfg.Y);
+        if (!unlocked && plugin.CoveredByGameWindow(pos, pos + size)) return;   // l'interface du jeu passe devant
         var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))
         {

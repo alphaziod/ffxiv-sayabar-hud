@@ -98,7 +98,8 @@ internal sealed class UnitFrames : IDisposable
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
-    private ulong? pendingTarget, pendingMenu;   // clic gauche = cibler ; clic droit = menu natif du jeu (examiner, carte d'aventurier…)
+    private ulong? pendingTarget, pendingMenu;
+    private int menuLift;   // images restantes pour remonter le menu natif qui vient de s'ouvrir   // clic gauche = cibler ; clic droit = menu natif du jeu (examiner, carte d'aventurier…)
     private (uint id, uint source)? pendingStatusOff;   // clic droit sur un de tes buffs
     private bool editing;                                // mode édition : pas d'interaction avec les icônes   // clics sur un cadre, appliqués sur le thread du jeu (Update)
 
@@ -117,12 +118,32 @@ internal sealed class UnitFrames : IDisposable
         {
             pendingMenu = null;
             if (objects.SearchById(m) is { } o)
+            {
                 unsafe { FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentHUD.Instance()->OpenContextMenuFromTarget((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)o.Address); }
+                menuLift = 30;
+            }
         }
+        if (menuLift > 0) LiftMenu();
         if (pendingStatusOff is { } so)
         {
             pendingStatusOff = null;
             unsafe { FFXIVClientStructs.FFXIV.Client.Game.StatusManager.ExecuteStatusOff(so.id, so.source); }   // comme le clic droit natif
+        }
+    }
+
+    // Le menu s'ouvre sous la souris, souvent collé au bas de l'écran : on le remonte d'environ 4,5 cm (190 px en 1440p)
+    // une seule fois, dès qu'il apparaît (il lui faut 1 ou 2 images).
+    private unsafe void LiftMenu()
+    {
+        menuLift--;
+        foreach (var name in new[] { "ContextMenu", "AddonContextMenuTitle" })
+        {
+            var a = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)gui.GetAddonByName(name).Address;
+            if (a == null || !a->IsVisible) continue;
+            var lift = (short)MathF.Round(190f * ImGui.GetMainViewport().Size.Y / 1440f);
+            a->SetPosition(a->X, (short)Math.Max(0, a->Y - lift));
+            menuLift = 0;
+            return;
         }
     }
 
@@ -278,6 +299,8 @@ internal sealed class UnitFrames : IDisposable
         var size = FrameSize[(int)slot] * k;
         var defTl = screenC + FramePos[(int)slot] - size / 2;
         var tl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
+        // L'interface du jeu passe devant : une fenêtre du jeu (menu, journal…) sur le cadre ou ses textes → on ne dessine pas.
+        if (!unlocked && plugin.CoveredByGameWindow(tl - new Vector2(0, 30 * k), tl + size)) return;
         var disp = tl - defTl;                       // déplacement par rapport à DelvUI : les éléments non ancrés suivent
 
         if (!unlocked && v.Id != 0)
