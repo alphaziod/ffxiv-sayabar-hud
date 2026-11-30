@@ -42,7 +42,9 @@ internal sealed class UnitFrames : IDisposable
 
     private enum Slot { Player, Target, TargetOfTarget }
 
-    private readonly record struct Aura(uint Icon, float Left, int Stacks, bool Mine, bool Debuff, bool Dispel);
+    // Id/Source/Category : pour l'infobulle (nom, description) et le clic droit (retirer un buff), comme DelvUI.
+    private readonly record struct Aura(uint Icon, float Left, int Stacks, bool Mine, bool Debuff, bool Dispel,
+        uint Id = 0, uint Source = 0, byte Category = 0);
 
     private sealed class CastInfo
     {
@@ -96,7 +98,9 @@ internal sealed class UnitFrames : IDisposable
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
-    private ulong? pendingTarget, pendingFocus;   // clics sur un cadre, appliqués sur le thread du jeu (Update)
+    private ulong? pendingTarget, pendingFocus;
+    private (uint id, uint source)? pendingStatusOff;   // clic droit sur un de tes buffs
+    private bool editing;                                // mode édition : pas d'interaction avec les icônes   // clics sur un cadre, appliqués sur le thread du jeu (Update)
 
     public UnitFrames(Plugin plugin, IObjectTable objects, ITargetManager targets, IDataManager data, ITextureProvider textures,
         IGameGui gui, ICondition condition)
@@ -110,6 +114,11 @@ internal sealed class UnitFrames : IDisposable
     {
         if (pendingTarget is { } t) { pendingTarget = null; if (objects.SearchById(t) is { } o) targets.Target = o; }
         if (pendingFocus is { } f) { pendingFocus = null; if (objects.SearchById(f) is { } o) targets.FocusTarget = o; }
+        if (pendingStatusOff is { } so)
+        {
+            pendingStatusOff = null;
+            unsafe { FFXIVClientStructs.FFXIV.Client.Game.StatusManager.ExecuteStatusOff(so.id, so.source); }   // comme le clic droit natif
+        }
     }
 
     public void Dispose()
@@ -169,7 +178,7 @@ internal sealed class UnitFrames : IDisposable
                 if (row.Icon == 0) continue;
                 var stacks = row.MaxStacks > 1 ? s.Param : (ushort)0;
                 v.Auras.Add(new Aura(row.Icon + (stacks > 1 ? (uint)stacks - 1 : 0), !row.IsPermanent && !row.IsFcBuff && s.RemainingTime > 0.05f ? s.RemainingTime : 0, stacks,
-                    myId != 0 && s.SourceId == myId, row.StatusCategory == 2, row.CanDispel));
+                    myId != 0 && s.SourceId == myId, row.StatusCategory == 2, row.CanDispel, s.StatusId, s.SourceId, row.StatusCategory));
             }
         }
         return v;
@@ -220,6 +229,7 @@ internal sealed class UnitFrames : IDisposable
 
     public void Draw(bool unlocked)
     {
+        auraZone = 0;
         var cfg = plugin.Cfg.Units;
         var wantHidden = cfg.Enabled && cfg.HideNativeCast && cfg.Player.Enabled && cfg.Player.ShowCast;
         if (wantHidden) { Style.SetNativeVisible(gui, "_CastBar", false); nativeHidden = true; }
@@ -256,6 +266,7 @@ internal sealed class UnitFrames : IDisposable
 
     private void DrawFrame(Slot slot, UnitFrameConfig cfg, View v, bool unlocked)
     {
+        editing = unlocked;
         var vp = ImGui.GetMainViewport();
         var screenC = vp.Pos + vp.Size / 2;
         var k = Math.Clamp(cfg.Scale, 0.5f, 3f);
@@ -475,10 +486,11 @@ internal sealed class UnitFrames : IDisposable
         var capacity = perRow * Math.Max(1, (int)((area.Y + 2) / 42));
         var fs = 24f * k;
         var i = 0;
-        for (var pass = 0; pass < 2; pass++)
+        var drawn = new List<(Vector2 p0, Vector2 p1, Aura a)>();
+        for (var pass = 0; pass < 2 && i < capacity; pass++)
         foreach (var a in auras)
         {
-            if (i == capacity) return;
+            if (i == capacity) break;
             if ((a.Debuff ? !debuffs : !buffs) || (player ? a.Debuff : a.Mine) != (pass == 0)) continue;
             var col = i % perRow;
             var row = i / perRow;
@@ -487,6 +499,7 @@ internal sealed class UnitFrames : IDisposable
             i++;
             var p0 = new Vector2(x, y);
             var p1 = p0 + new Vector2(icon);
+            drawn.Add((p0, p1, a));
             if (!textures.TryGetFromGameIcon(new GameIconLookup(a.Icon), out var tex) || !tex.TryGetWrap(out var wrap, out _) || wrap == null) continue;
             dl.AddImage(wrap.Handle, p0, p1, Plugin.StatusUv0, Plugin.StatusUv1);
             if (player && a.Debuff && a.Dispel) dl.AddRect(p0, p1, DispelBorder, 0f, ImDrawFlags.None, 2f);
@@ -505,6 +518,44 @@ internal sealed class UnitFrames : IDisposable
                 WhiteOutline(dl, fs, pos, txt);
             }
         }
+        AuraMouse(drawn, player);
+    }
+
+    private int auraZone;   // remis à 0 à chaque image (Draw) : noms de fenêtre stables, pas de fenêtres qui s'accumulent
+
+    // Souris sur les icônes, comme DelvUI : une fenêtre invisible par liste (qui garde le clic pour elle), survol = infobulle
+    // (nom + description du statut), clic droit sur un buff dont tu es la source = le retirer. Au-dessus d'une fenêtre du jeu
+    // ou en mode édition : aucune interaction, le clic passe.
+    private void AuraMouse(List<(Vector2 p0, Vector2 p1, Aura a)> drawn, bool player)
+    {
+        var zone = auraZone++;
+        if (drawn.Count == 0 || editing || plugin.MouseOverGameWindow) return;
+        var min = new Vector2(drawn.Min(d => d.p0.X), drawn.Min(d => d.p0.Y));
+        var max = new Vector2(drawn.Max(d => d.p1.X), drawn.Max(d => d.p1.Y));
+        var mouse = ImGui.GetMousePos();
+        if (mouse.X < min.X || mouse.Y < min.Y || mouse.X > max.X || mouse.Y > max.Y) return;   // rien à faire hors de la liste
+        if (!Style.Canvas($"###SayaAuras{zone}", min, max - min, false, false, out _, out _)) { ImGui.End(); return; }
+        foreach (var (p0, p1, a) in drawn)
+        {
+            if (!ImGui.IsMouseHoveringRect(p0, p1) || a.Id == 0) continue;
+            if (data.GetExcelSheet<Lumina.Excel.Sheets.Status>().GetRowOrDefault(a.Id) is { } r)
+            {
+                var title = r.Name.ExtractText();
+                var desc = r.Description.ExtractText();
+                ImGui.BeginTooltip();
+                ImGui.PushTextWrapPos(300f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+                ImGui.TextColored(a.Debuff ? new Vector4(1f, 0.55f, 0.55f, 1f) : new Vector4(0.55f, 0.9f, 1f, 1f), title);
+                if (desc.Length > 0) ImGui.TextUnformatted(desc);
+                if (player && a.Category == 1 && a.Mine) ImGui.TextDisabled(Loc.T("Clic droit : retirer"));
+                ImGui.PopTextWrapPos();
+                ImGui.EndTooltip();
+            }
+            // Retirer : buffs seulement (catégorie 1), dont tu es la source, sur ton propre cadre ; appliqué sur le thread du jeu.
+            if (player && a.Category == 1 && a.Mine && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                pendingStatusOff = (a.Id, a.Source);
+            break;
+        }
+        ImGui.End();
     }
 
     // texte noir à contour blanc (les piles de DelvUI)
@@ -561,6 +612,7 @@ internal static partial class Loc
 {
     private static readonly Dictionary<string, (string en, string ja, string de)> UnitsTexts = new()
     {
+        ["Clic droit : retirer"] = ("Right-click: remove", "右クリック：解除", "Rechtsklick: entfernen"),
         ["Cadres joueur / cible"] = ("Player / target frames", "プレイヤー／ターゲット", "Spieler / Ziel"),
         ["Afficher les cadres joueur / cible"] = ("Show player / target frames", "プレイヤー／ターゲット枠を表示", "Spieler-/Zielrahmen anzeigen"),
         ["Cacher la barre d'incantation du jeu"] = ("Hide the game's cast bar", "ゲームのキャストバーを隠す", "Spieleigene Zauberleiste ausblenden"),
