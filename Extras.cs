@@ -21,15 +21,15 @@ public sealed class ExtrasConfig
 {
     public bool Enabled = true;
 
-    public bool PartyCooldowns = true;
+    public bool PartyCooldowns;          // coupé par défaut (demande de l utilisatrice : infos inutiles)
     public float PartyX = -1, PartyY = -1;     // coin haut-gauche ; -1 = position DelvUI
     public float PartyScale = 1f;
 
-    public bool LimitBreak = true;
+    public bool LimitBreak;
     public float LimitX = -1, LimitY = -1;
     public float LimitScale = 1f;
 
-    public bool PullTimer = true;
+    public bool PullTimer;
     public float PullX = -1, PullY = -1;
     public float PullScale = 1f;
 }
