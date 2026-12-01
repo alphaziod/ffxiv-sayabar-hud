@@ -89,20 +89,23 @@ internal sealed class JobGauges : IDisposable
 
         if (gauge == null) return;
         var k = Math.Clamp(cfg.Scale, 0.5f, 3f) * Style.Global;
-        var size = gauge.Size * k;
+        var baseSize = gauge.Size * k;
         var vp = ImGui.GetMainViewport();
         // Défaut = l'emplacement de la jauge dans le DelvUI de l'utilisatrice (White Mage.json : centre de l'écran + (56, 450)),
         // point qui sert de milieu du BAS de la jauge, pour tous les jobs : sous la barre d'incantation, à droite du cadre joueur.
-        var pos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(size.X / 2, size.Y) : new Vector2(cfg.X, cfg.Y);
-        LastPos = pos;
-        LastSize = size;
+        var basePos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(baseSize.X / 2, baseSize.Y) : new Vector2(cfg.X, cfg.Y);
+        LastPos = basePos;                         // réglage à 100 % (menu)
+        LastSize = baseSize;
+        k *= UnitFrames.BlockK;                    // taille du bloc par-dessus
+        var size = baseSize * UnitFrames.BlockK;
+        var pos = UnitFrames.ToScreen(basePos);
         if (!unlocked && plugin.CoveredByGameWindow(pos, pos + size)) return;   // l'interface du jeu passe devant
         var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))
         {
             var ctx = new GaugeContext { Gauges = jobGauges, Objects = objects, Data = data, Textures = textures, Preview = preview, Time = (float)ImGui.GetTime() };
             gauge.Draw(ctx, dl, ImGui.GetWindowPos(), k);
-            if (unlocked && Plugin.Moved(moved, pos)) { cfg.X = moved.X; cfg.Y = moved.Y; plugin.Save(); }
+            if (unlocked && Plugin.Moved(moved, pos)) { var b = UnitFrames.ToBase(moved); cfg.X = b.X; cfg.Y = b.Y; plugin.Save(); }
         }
         ImGui.End();
     }

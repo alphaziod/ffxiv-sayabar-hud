@@ -34,6 +34,7 @@ public sealed class UnitsConfig
     public bool Enabled = true;
     public bool HideNativeCast = true;    // cache la barre d'incantation du jeu (« _CastBar »)
     public bool HideWorldBuffs = false;   // UNE option pour tous les cadres : repas, buffs de CL, manuels, sanctuaire…
+    public float BlockScale = 1f;         // taille du bloc entier (cadres, jauge, incantations), appliquée PAR-DESSUS les réglages
     public UnitFrameConfig Player = new();
     // La barre de boss montre déjà son incantation, ses buffs et ses débuffs : pas en double sur le cadre cible.
     public UnitFrameConfig Target = new() { ShowCast = false, ShowBuffs = false, ShowDebuffs = false };
@@ -298,6 +299,8 @@ internal sealed class UnitFrames : IDisposable
         var wantHidden = cfg.Enabled && cfg.HideNativeCast && cfg.Player.Enabled && cfg.Player.ShowCast;
         if (wantHidden) { Style.SetNativeVisible(gui, "_CastBar", false); nativeHidden = true; }
         else if (nativeHidden) { Style.SetNativeVisible(gui, "_CastBar", true); nativeHidden = false; }
+        var vp0 = ImGui.GetMainViewport();
+        UpdateBlock(cfg, vp0.Pos + vp0.Size / 2);   // avant le test : la jauge s'en sert même sans les cadres
         if (!cfg.Enabled) return;
         if (cfg.Player.HideWorldBuffs || cfg.Target.HideWorldBuffs)   // ancien réglage par cadre → option unique
         {
@@ -341,11 +344,14 @@ internal sealed class UnitFrames : IDisposable
         var vp = ImGui.GetMainViewport();
         var screenC = vp.Pos + vp.Size / 2;
         var k = Math.Clamp(cfg.Scale, 0.5f, 3f) * Style.Global;
-        var size = FrameSize[(int)slot] * k;
-        var defTl = screenC + FramePos[(int)slot] - size / 2;
-        var tl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
-        LastTl[(int)slot] = tl;
-        LastSize[(int)slot] = size;
+        var baseSize = FrameSize[(int)slot] * k;
+        var defTl = screenC + FramePos[(int)slot] - baseSize / 2;
+        var baseTl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
+        LastTl[(int)slot] = baseTl;                  // place et taille RÉGLÉES (à 100 %) : ce que montre le menu
+        LastSize[(int)slot] = baseSize;
+        k *= BlockK;                                 // puis la taille du bloc par-dessus
+        var size = baseSize * BlockK;
+        var tl = ToScreen(baseTl);
         // L'interface du jeu passe devant : une fenêtre du jeu (menu, journal…) sur le cadre ou ses textes → on ne dessine pas.
         if (!unlocked && plugin.CoveredByGameWindow(tl - new Vector2(0, 30 * k), tl + size)) return;
         var disp = tl - defTl;                       // déplacement par rapport à DelvUI : les éléments non ancrés suivent
@@ -368,7 +374,8 @@ internal sealed class UnitFrames : IDisposable
             {
                 if (Plugin.Moved(moved, tl) && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
                 {
-                    cfg.X = moved.X; cfg.Y = moved.Y; plugin.Save();
+                    var b = ToBase(moved);
+                    cfg.X = b.X; cfg.Y = b.Y; plugin.Save();
                     tl = moved; disp = tl - defTl;
                 }
             }
@@ -460,6 +467,11 @@ internal sealed class UnitFrames : IDisposable
                     c0 = new Vector2(cfg.CastX, cfg.CastY);
                     c1 = c0 + half * 2;
                 }
+                LastCastTl[(int)slot] = c0;                  // réglage à 100 %
+                LastCastSize[(int)slot] = c1 - c0;
+                c0 = ToScreen(c0);                           // puis la taille du bloc
+                c1 = c0 + (c1 - LastCastTl[(int)slot]) * BlockK;
+                ck *= BlockK;
             }
             if (slot == Slot.Target && cfg.ShowDebuffs)
             {
@@ -472,8 +484,6 @@ internal sealed class UnitFrames : IDisposable
                     c1.Y -= shift;
                 }
             }
-            LastCastTl[(int)slot] = c0;
-            LastCastSize[(int)slot] = c1 - c0;
             DrawCast(dl, slot, cast, c0, c1, ck, 24f * ck);
         }
 
@@ -660,6 +670,30 @@ internal sealed class UnitFrames : IDisposable
 
     // ---------------------------------------------------------------- menu
 
+    // ----- Taille du bloc : un zoom autour d'un point fixe (milieu du bas des cadres à 100 %).
+    // Chaque élément garde SA place et SA taille réglées ; le bloc grandit d'un bloc, sans rien déplacer l'un par rapport à l'autre.
+    internal static float BlockK = 1f;
+    internal static Vector2 BlockPivot;
+    internal static Vector2 ToScreen(Vector2 p) => BlockPivot + (p - BlockPivot) * BlockK;
+    internal static Vector2 ToBase(Vector2 p) => BlockPivot + (p - BlockPivot) / BlockK;
+
+    private static void UpdateBlock(UnitsConfig cfg, Vector2 screenC)
+    {
+        BlockK = Math.Clamp(float.IsFinite(cfg.BlockScale) ? cfg.BlockScale : 1f, 0.5f, 3f);
+        UnitFrameConfig[] frames = [cfg.Player, cfg.Target, cfg.TargetOfTarget];
+        var lo = new Vector2(float.MaxValue);
+        var hi = new Vector2(float.MinValue);
+        for (var i = 0; i < 3; i++)
+        {
+            if (!frames[i].Enabled) continue;
+            var size = FrameSize[i] * Math.Clamp(frames[i].Scale, 0.5f, 3f) * Style.Global;
+            var tl = frames[i].X < 0 ? screenC + FramePos[i] - size / 2 : new Vector2(frames[i].X, frames[i].Y);
+            lo = Vector2.Min(lo, tl);
+            hi = Vector2.Max(hi, tl + size);
+        }
+        BlockPivot = lo.X <= hi.X ? new Vector2((lo.X + hi.X) / 2, hi.Y) : screenC;
+    }
+
     internal static readonly Vector2[] LastTl = new Vector2[3];   // position réelle de chaque cadre (pour le menu)
     internal static readonly Vector2[] LastSize = new Vector2[3];
     internal static readonly Vector2[] LastCastTl = new Vector2[3];
@@ -739,14 +773,7 @@ internal sealed class UnitFrames : IDisposable
         ImGui.Spacing();
         if (Style.BeginForm("##block"))
         {
-            var refScale = Math.Clamp(all.Units.Player.Scale, 0.5f, 3f);
-            var pct = refScale * 100f;
-            Style.Row(Loc.T("Taille du bloc"));
-            if (ImGui.SliderFloat("##blockSize", ref pct, 50f, 300f, "%.0f %%") && set.Count > 0)
-            {
-                Placement.ScaleBy(set, pct / 100f / refScale);
-                changed = true;
-            }
+            changed |= Style.PercentRow(Loc.T("Taille du bloc"), "##blockSize", ref all.Units.BlockScale, 0.5f, 3f);
             if (set.Count > 0)
             {
                 var min = set.Aggregate(new Vector2(float.MaxValue), (m, i) => Vector2.Min(m, i.Min));
@@ -767,6 +794,7 @@ internal sealed class UnitFrames : IDisposable
                 }
                 all.Gauges.X = all.Gauges.Y = -1;
                 all.Gauges.Scale = 1f;
+                all.Units.BlockScale = 1f;
                 changed = true;
             }
             ImGui.EndTable();
