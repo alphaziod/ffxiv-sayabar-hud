@@ -99,6 +99,7 @@ internal sealed class UnitFrames : IDisposable
     private readonly View[] liveFrames = [new(), new(), new()];
     private readonly View?[] examples = new View?[3];
     private string exampleLanguage = "";
+    private uint exampleJob;
     private bool nativeHidden;
     private readonly float[] smooth = new float[3];
     private readonly uint[] smoothId = new uint[3];
@@ -226,10 +227,12 @@ internal sealed class UnitFrames : IDisposable
 
     private View Example(Slot slot)
     {
-        if (exampleLanguage != Loc.Lang)
+        var job = objects.LocalPlayer?.ClassJob.RowId ?? 24u;
+        if (exampleLanguage != Loc.Lang || exampleJob != job)
         {
             Array.Clear(examples);
             exampleLanguage = Loc.Lang;
+            exampleJob = job;
         }
         if (examples[(int)slot] is { } cached) return cached;
         var st = data.GetExcelSheet<Lumina.Excel.Sheets.Status>();
@@ -248,19 +251,39 @@ internal sealed class UnitFrames : IDisposable
             default:
                 v.IsPlayer = true;
                 v.Name = slot == Slot.Player ? "Saya" : Loc.Npc("Thancred");
-                v.Fill = Style.JobColor(slot == Slot.Player ? 24u : 21u);
+                v.Fill = Style.JobColor(slot == Slot.Player ? job : 21u);
                 v.Hp = 48_000;
                 v.MaxHp = 60_000;
                 v.Mp = 7500;
                 v.MaxMp = 10_000;
                 break;
         }
-        uint action = slot == Slot.Player ? 135u : 26156u;
-        if (data.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRowOrDefault(action) is { } a)
+        // Exemple d'incantation : seulement pour le joueur, et un VRAI sort de son job (Extra Soin en Mage blanc,
+        // Brasier IV en Mage noir…). Job sans sort à incanter : Téléportation.
+        if (slot == Slot.Player && data.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRowOrDefault(JobCastAction(job)) is { } a)
             v.Cast = new CastInfo { Name = a.Name.ToString(), Icon = a.Icon, Pct = 0.625f,
                 Total = 4f, Left = 1.5f, AttackType = a.AttackType.RowId };
         examples[(int)slot] = v;
         return v;
+    }
+
+    private readonly Dictionary<uint, uint> jobCast = [];
+
+    /// <summary>Le sort à incanter le plus haut niveau du job (ou de sa classe de base) ; Téléportation sinon.</summary>
+    private uint JobCastAction(uint job)
+    {
+        if (jobCast.TryGetValue(job, out var id)) return id;
+        var cj = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().GetRowOrDefault(job);
+        var parent = cj?.ClassJobParent.RowId ?? job;
+        var best = data.GetExcelSheet<Lumina.Excel.Sheets.Action>()
+            .Where(x => x.IsPlayerAction && !x.IsPvP && x.Cast100ms > 0 && x.Icon != 0 && !x.Name.IsEmpty
+                        && (x.ClassJob.RowId == job || x.ClassJob.RowId == parent) && x.ClassJobLevel > 0)
+            .OrderByDescending(x => x.ClassJobLevel)
+            .Select(x => x.RowId)
+            .FirstOrDefault();
+        id = best != 0 ? best : 5u;   // 5 = Téléportation
+        jobCast[job] = id;
+        return id;
     }
 
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
@@ -417,6 +440,8 @@ internal sealed class UnitFrames : IDisposable
             else
             {
                 var half = new Vector2(254 * ck / 2, ch / 2);
+                // (0, 0) = valeur posée par erreur depuis le menu avant qu'une incantation ait été vue : place par défaut
+                if (cfg.CastX == 0 && cfg.CastY == 0) { cfg.CastX = cfg.CastY = -1; plugin.Save(); }
                 if (cfg.CastX < 0)
                 {
                     // Place DelvUI fixe à l'écran : la barre de PV peut bouger ou grandir, l'incantation ne bouge pas.
@@ -633,6 +658,15 @@ internal sealed class UnitFrames : IDisposable
     internal static readonly Vector2[] LastCastTl = new Vector2[3];
     internal static readonly Vector2[] LastCastSize = new Vector2[3];   // zéro tant qu'aucune incantation n'a été dessinée
 
+    /// <summary>Place par défaut (DelvUI) de l'incantation, même si elle n'a encore jamais été dessinée.</summary>
+    private static Vector2 DefaultCastTl(int slot, float scale)
+    {
+        var vp = ImGui.GetMainViewport();
+        var ck = Math.Clamp(scale, 0.5f, 3f) * Style.Global;
+        var c = vp.Pos + vp.Size / 2 + (slot == 0 ? new Vector2(56, 372) : new Vector2(352, 360));
+        return c - new Vector2(254 * ck, 24 * ck) / 2;
+    }
+
     /// <summary>La barre d'incantation d'un cadre, vue par les réglages « tout le bloc ».</summary>
     internal static Placement.Item CastItemFor(int slot, UnitFrameConfig c) => new()
     {
@@ -779,7 +813,9 @@ internal sealed class UnitFrames : IDisposable
             {
                 changed |= Style.PercentRow(Loc.T("Taille"), "##castK" + sfx, ref c.CastScale, 0.5f, 3f);
                 Style.Row(Loc.T("Position (X, Y)"));
-                if (Style.PosControl("##castPos" + sfx, ref c.CastX, ref c.CastY, LastCastTl[slot], false)) changed = true;
+                var castNow = c.CastX >= 0 ? new Vector2(c.CastX, c.CastY)
+                    : LastCastSize[slot] != Vector2.Zero ? LastCastTl[slot] : DefaultCastTl(slot, c.CastScale);
+                if (Style.PosControl("##castPos" + sfx, ref c.CastX, ref c.CastY, castNow, false)) changed = true;
                 Style.Row("");
                 if (ImGui.Button(Loc.T("Replacer l'incantation") + "##castRst" + sfx)) { c.CastX = c.CastY = -1; c.CastScale = 1f; changed = true; }
             }
