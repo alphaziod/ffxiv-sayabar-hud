@@ -22,6 +22,10 @@ public sealed class UnitFrameConfig
     public bool ShowCast = true;
     public bool ShowBuffs = true;
     public bool ShowDebuffs = true;
+    public bool HideWorldBuffs = false;   // nourriture, buffs de CL, manuels, sanctuaire… (rien de combat)
+    // Barre d'incantation : un élément à part, avec SA taille et SA place (indépendantes de celles du cadre).
+    public float CastX = -1, CastY = -1;  // coin haut-gauche ; -1 = place DelvUI (suit le cadre quand on le déplace)
+    public float CastScale = 1f;
 }
 
 [Serializable]
@@ -157,7 +161,7 @@ internal sealed class UnitFrames : IDisposable
     private static bool IsHostile(IGameObject o) =>
         o is IBattleNpc npc && npc.StatusFlags.HasFlag(StatusFlags.Hostile);
 
-    private View? Read(Slot slot, IGameObject? o, uint myId, bool withAuras)
+    private View? Read(Slot slot, IGameObject? o, uint myId, bool withAuras, bool hideWorld = false)
     {
         if (o is not IBattleChara c) return null;
         var v = liveFrames[(int)slot];
@@ -202,6 +206,7 @@ internal sealed class UnitFrames : IDisposable
                 if (s == null || s.StatusId == 0) continue;
                 var row = s.GameData.Value;
                 if (row.Icon == 0) continue;
+                if (hideWorld && row.StatusCategory != 2 && IsWorldBuff(row, s.RemainingTime)) continue;
                 var stacks = row.MaxStacks > 1 ? s.Param : (ushort)0;
                 v.Auras.Add(new Aura(row.Icon + (stacks > 1 ? (uint)stacks - 1 : 0), !row.IsPermanent && !row.IsFcBuff && s.RemainingTime > 0.05f ? s.RemainingTime : 0, stacks,
                     myId != 0 && s.SourceId == myId, row.StatusCategory == 2, row.CanDispel, s.StatusId, s.SourceId, row.StatusCategory));
@@ -209,6 +214,15 @@ internal sealed class UnitFrames : IDisposable
         }
         return v;
     }
+
+    /// <summary>
+    /// Buff « du monde » : rien à voir avec le combat. Buffs de CL, nourriture / manuels (récompenses), et tout buff
+    /// commun à toutes les classes sans minuterie ou de plus de 2 min (sanctuaire, repos…). Les buffs de job
+    /// (posture de tank, Kardia…) et les courts communs (Sprint, potion) restent.
+    /// </summary>
+    private static bool IsWorldBuff(Lumina.Excel.Sheets.Status row, float left) =>
+        row.IsFcBuff || row.CanIncreaseRewards != 0
+        || (row.ClassJobCategory.RowId <= 1 && (row.IsPermanent || left <= 0.05f || left > 120f));
 
     private View Example(Slot slot)
     {
@@ -274,12 +288,13 @@ internal sealed class UnitFrames : IDisposable
         void DrawUnit(Slot slot, UnitFrameConfig frame, IGameObject? actor)
         {
             if (!frame.Enabled) return;
-            var view = Read(slot, actor, myId, slot != Slot.TargetOfTarget && (frame.ShowBuffs || frame.ShowDebuffs));
+            var view = Read(slot, actor, myId, slot != Slot.TargetOfTarget && (frame.ShowBuffs || frame.ShowDebuffs), frame.HideWorldBuffs);
             if (actor == null && preview && (slot == Slot.Player || target == null)) view = Example(slot);
             if (view == null) return;
-            // L'onglet de réglage permet de tester le slidecast du joueur même au repos.
+            // Aperçu (menu ouvert, « Aperçu de placement » ou barres déverrouillées) : incantation d'exemple
+            // au repos, pour voir où elle tombe et tester le slidecast.
             if (slot == Slot.Player && frame.ShowCast && !view.Dead && view.Cast == null
-                && ImGui.GetFrameCount() - MenuFrame <= 2 && Example(slot).Cast is { } sample)
+                && preview && Example(slot).Cast is { } sample)
             {
                 var elapsed = (float)(ImGui.GetTime() % sample.Total);
                 sample.Pct = elapsed / sample.Total;
@@ -300,6 +315,7 @@ internal sealed class UnitFrames : IDisposable
         var defTl = screenC + FramePos[(int)slot] - size / 2;
         var tl = cfg.X < 0 ? defTl : new Vector2(cfg.X, cfg.Y);
         LastTl[(int)slot] = tl;
+        LastSize[(int)slot] = size;
         // L'interface du jeu passe devant : une fenêtre du jeu (menu, journal…) sur le cadre ou ses textes → on ne dessine pas.
         if (!unlocked && plugin.CoveredByGameWindow(tl - new Vector2(0, 30 * k), tl + size)) return;
         var disp = tl - defTl;                       // déplacement par rapport à DelvUI : les éléments non ancrés suivent
@@ -389,7 +405,9 @@ internal sealed class UnitFrames : IDisposable
         if (cfg.ShowCast && v.Cast is { } cast && !v.Dead)
         {
             Vector2 c0, c1;
-            var ch = 24 * k;
+            // taille propre à l'incantation (le cadre peut grandir sans elle) ; la cible de la cible garde la sienne
+            var ck = slot == Slot.TargetOfTarget ? k : Math.Clamp(cfg.CastScale, 0.5f, 3f) * Style.Global;
+            var ch = 24 * ck;
             if (slot == Slot.TargetOfTarget)
             {
                 var w = 120 * k;
@@ -398,9 +416,18 @@ internal sealed class UnitFrames : IDisposable
             }
             else
             {
-                var cc = screenC + (slot == Slot.Player ? new Vector2(56, 372) : new Vector2(352, 360)) + disp;
-                var half = new Vector2(254 * k / 2, ch / 2);
-                c0 = cc - half; c1 = cc + half;
+                var half = new Vector2(254 * ck / 2, ch / 2);
+                if (cfg.CastX < 0)
+                {
+                    // Place DelvUI fixe à l'écran : la barre de PV peut bouger ou grandir, l'incantation ne bouge pas.
+                    var cc = screenC + (slot == Slot.Player ? new Vector2(56, 372) : new Vector2(352, 360));
+                    c0 = cc - half; c1 = cc + half;
+                }
+                else
+                {
+                    c0 = new Vector2(cfg.CastX, cfg.CastY);
+                    c1 = c0 + half * 2;
+                }
             }
             if (slot == Slot.Target && cfg.ShowDebuffs)
             {
@@ -413,7 +440,9 @@ internal sealed class UnitFrames : IDisposable
                     c1.Y -= shift;
                 }
             }
-            DrawCast(dl, slot, cast, c0, c1, k, fs);
+            LastCastTl[(int)slot] = c0;
+            LastCastSize[(int)slot] = c1 - c0;
+            DrawCast(dl, slot, cast, c0, c1, ck, 24f * ck);
         }
 
         // ----- buffs / débuffs
@@ -600,42 +629,186 @@ internal sealed class UnitFrames : IDisposable
     // ---------------------------------------------------------------- menu
 
     internal static readonly Vector2[] LastTl = new Vector2[3];   // position réelle de chaque cadre (pour le menu)
+    internal static readonly Vector2[] LastSize = new Vector2[3];
+    internal static readonly Vector2[] LastCastTl = new Vector2[3];
+    internal static readonly Vector2[] LastCastSize = new Vector2[3];   // zéro tant qu'aucune incantation n'a été dessinée
 
-    private static bool DrawFrameMenu(string title, string sfx, UnitFrameConfig c, bool mana, bool cast, bool auras, int slot)
+    /// <summary>La barre d'incantation d'un cadre, vue par les réglages « tout le bloc ».</summary>
+    internal static Placement.Item CastItemFor(int slot, UnitFrameConfig c) => new()
     {
-        var changed = false;
-        if (!ImGui.CollapsingHeader($"{Loc.T(title)}###hdr{sfx}", ImGuiTreeNodeFlags.DefaultOpen)) return false;
-        var en = c.Enabled;
-        if (ImGui.Checkbox(Loc.T("Afficher ce cadre") + "##en" + sfx, ref en)) { c.Enabled = en; changed = true; }
-        var k = c.Scale;
-        if (ImGui.SliderFloat(Loc.T("Échelle du cadre") + "##k" + sfx, ref k, 0.5f, 3f, "%.2f")) { c.Scale = k; changed = true; }
-        if (mana) { var b = c.ShowMana; if (ImGui.Checkbox(Loc.T("Barre de mana") + "##mp" + sfx, ref b)) { c.ShowMana = b; changed = true; } }
-        if (cast) { var b = c.ShowCast; if (ImGui.Checkbox(Loc.T("Barre d'incantation") + "##cast" + sfx, ref b)) { c.ShowCast = b; changed = true; } }
-        if (auras)
+        Key = "cast" + slot, Label = Loc.T("Barre d'incantation"), Group = Placement.Combat,
+        Min = LastCastTl[slot], Max = LastCastTl[slot] + LastCastSize[slot], Anchor = LastCastTl[slot],
+        SetAnchor = p => { c.CastX = p.X; c.CastY = p.Y; },
+        Resize = f => c.CastScale = Math.Clamp(c.CastScale * f, 0.5f, 3f),
+        Reset = () => { c.CastX = c.CastY = -1; },
+        SizeText = () => $"{c.CastScale * 100:0} %",
+    };
+    private static readonly string[] SlotNames = ["Joueur", "Cible", "Cible de la cible"];
+
+    /// <summary>Le cadre vu par le mode placement et par les réglages « tout le bloc ».</summary>
+    internal static Placement.Item ItemFor(int slot, UnitFrameConfig c) => new()
+    {
+        Key = "unit" + slot, Label = Loc.T(SlotNames[slot]), Group = Placement.Combat,
+        Min = LastTl[slot], Max = LastTl[slot] + LastSize[slot], Anchor = LastTl[slot],
+        SetAnchor = p => { c.X = p.X; c.Y = p.Y; },
+        Resize = f => c.Scale = Math.Clamp(c.Scale * f, 0.5f, 3f),
+        Reset = () => { c.X = c.Y = -1; },
+        SizeText = () => $"{c.Scale * 100:0} %",
+    };
+
+    /// <summary>Cadres + jauge affichés, tels que vus par le mode placement (pour « tout le bloc »).</summary>
+    internal static List<Placement.Item> BlockItems(Config all)
+    {
+        var list = new List<Placement.Item>();
+        UnitFrameConfig[] frames = [all.Units.Player, all.Units.Target, all.Units.TargetOfTarget];
+        for (var i = 0; all.Units.Enabled && i < 3; i++)
         {
-            var b = c.ShowBuffs; if (ImGui.Checkbox(Loc.T("Buffs") + "##buf" + sfx, ref b)) { c.ShowBuffs = b; changed = true; }
-            var d = c.ShowDebuffs; if (ImGui.Checkbox(Loc.T("Débuffs") + "##deb" + sfx, ref d)) { c.ShowDebuffs = d; changed = true; }
+            if (frames[i].Enabled && LastSize[i] != Vector2.Zero) list.Add(ItemFor(i, frames[i]));
+            if (i < 2 && frames[i].Enabled && frames[i].ShowCast && LastCastSize[i] != Vector2.Zero) list.Add(CastItemFor(i, frames[i]));
         }
-        if (Style.PosControl("##pos" + sfx, ref c.X, ref c.Y, LastTl[slot])) changed = true;
-        if (ImGui.Button(Loc.T("Replacer ce cadre par défaut") + "##rst" + sfx)) { c.X = c.Y = -1; changed = true; }
-        ImGui.Spacing();
+        if (all.Gauges.Enabled && JobGauges.LastSize != Vector2.Zero) list.Add(JobGauges.Item(all.Gauges));
+        return list;
+    }
+
+    /// <summary>
+    /// Page « Combat » du menu : onglets Bloc entier / Joueur / Cible / Cible de la cible / Jauge de job.
+    /// Chaque onglet : des sections titrées, libellé à gauche, réglage à droite.
+    /// </summary>
+    internal static bool DrawCombatMenu(Config all)
+    {
+        MenuFrame = ImGui.GetFrameCount();
+        JobGauges.MenuFrame = MenuFrame;          // aperçu de la jauge tant que la page est ouverte
+        var changed = false;
+        if (!ImGui.BeginTabBar("##combatTabs")) return false;
+        if (ImGui.BeginTabItem(Loc.T("Bloc entier"))) { changed |= BlockTab(all); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Joueur"))) { changed |= FrameTab("p", all.Units.Player, 0, true, true); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Cible"))) { changed |= FrameTab("t", all.Units.Target, 1, true, true); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Cible de la cible"))) { changed |= FrameTab("tt", all.Units.TargetOfTarget, 2, false, false); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Jauge de job"))) { changed |= GaugeTab(all.Gauges); ImGui.EndTabItem(); }
+        ImGui.EndTabBar();
         return changed;
     }
 
-    /// <summary>Section du menu ; renvoie true si un réglage a changé (le plugin sauvegarde).</summary>
-    internal static bool DrawMenu(UnitsConfig cfg)
+    private static bool BlockTab(Config all)
     {
-        MenuFrame = ImGui.GetFrameCount();
         var changed = false;
-        var en = cfg.Enabled;
-        if (ImGui.Checkbox(Loc.T("Afficher les cadres joueur / cible"), ref en)) { cfg.Enabled = en; changed = true; }
-        var hn = cfg.HideNativeCast;
-        if (ImGui.Checkbox(Loc.T("Cacher la barre d'incantation du jeu"), ref hn)) { cfg.HideNativeCast = hn; changed = true; }
-        ImGui.TextDisabled(Loc.T("Déverrouille la barre pour déplacer les cadres à la souris."));
+        var set = BlockItems(all);
+        Style.Section(Loc.T("Taille et position du bloc"));
+        ImGui.TextDisabled(Loc.T("PV, cible, cible de la cible, jauge et incantation bougent ensemble."));
         ImGui.Spacing();
-        changed |= DrawFrameMenu("Joueur", "p", cfg.Player, true, true, true, 0);
-        changed |= DrawFrameMenu("Cible", "t", cfg.Target, true, true, true, 1);
-        changed |= DrawFrameMenu("Cible de la cible", "tt", cfg.TargetOfTarget, true, true, false, 2);
+        if (Style.BeginForm("##block"))
+        {
+            var refScale = Math.Clamp(all.Units.Player.Scale, 0.5f, 3f);
+            var pct = refScale * 100f;
+            Style.Row(Loc.T("Taille du bloc"));
+            if (ImGui.SliderFloat("##blockSize", ref pct, 50f, 300f, "%.0f %%") && set.Count > 0)
+            {
+                Placement.ScaleBy(set, pct / 100f / refScale);
+                changed = true;
+            }
+            if (set.Count > 0)
+            {
+                var min = set.Aggregate(new Vector2(float.MaxValue), (m, i) => Vector2.Min(m, i.Min));
+                var p = min;
+                Style.Row(Loc.T("Position du bloc (X, Y)"));
+                if (ImGui.DragFloat2("##blockPos", ref p, 1f, 0f, 8000f, "%.0f"))
+                {
+                    Placement.MoveBy(set, p - min);
+                    changed = true;
+                }
+            }
+            Style.Row("");
+            if (ImGui.Button(Loc.T("Remettre tout le bloc par défaut (place et taille)")))
+            {
+                foreach (var f in new[] { all.Units.Player, all.Units.Target, all.Units.TargetOfTarget })
+                {
+                    f.X = f.Y = -1; f.Scale = 1f; f.CastX = f.CastY = -1; f.CastScale = 1f;
+                }
+                all.Gauges.X = all.Gauges.Y = -1;
+                all.Gauges.Scale = 1f;
+                changed = true;
+            }
+            ImGui.EndTable();
+        }
+
+        Style.Section(Loc.T("Affichage"));
+        if (Style.BeginForm("##blockShow"))
+        {
+            changed |= Style.CheckRow(Loc.T("Afficher les cadres joueur / cible"), "##unitsOn", ref all.Units.Enabled);
+            changed |= Style.CheckRow(Loc.T("Afficher la jauge de job"), "##gaugeOn", ref all.Gauges.Enabled);
+            changed |= Style.CheckRow(Loc.T("Cacher la barre d'incantation du jeu"), "##hideCast", ref all.Units.HideNativeCast);
+            changed |= Style.CheckRow(Loc.T("Cacher la jauge du jeu"), "##hideGauge", ref all.Gauges.HideNative);
+            ImGui.EndTable();
+        }
+        return changed;
+    }
+
+    private static bool FrameTab(string sfx, UnitFrameConfig c, int slot, bool auras, bool castMovable)
+    {
+        var changed = false;
+        Style.Section(Loc.T("Affichage"));
+        if (Style.BeginForm("##show" + sfx))
+        {
+            changed |= Style.CheckRow(Loc.T("Afficher ce cadre"), "##en" + sfx, ref c.Enabled);
+            changed |= Style.CheckRow(Loc.T("Barre de mana"), "##mp" + sfx, ref c.ShowMana);
+            if (auras)
+            {
+                changed |= Style.CheckRow(Loc.T("Buffs"), "##buf" + sfx, ref c.ShowBuffs);
+                changed |= Style.CheckRow(Loc.T("Débuffs"), "##deb" + sfx, ref c.ShowDebuffs);
+                changed |= Style.CheckRow(Loc.T("Cacher les buffs du monde (repas, CL, manuels, sanctuaire…)"), "##world" + sfx, ref c.HideWorldBuffs);
+            }
+            ImGui.EndTable();
+        }
+
+        Style.Section(Loc.T("Taille et position"));
+        if (Style.BeginForm("##place" + sfx))
+        {
+            changed |= Style.PercentRow(Loc.T("Taille"), "##k" + sfx, ref c.Scale, 0.5f, 3f);
+            Style.Row(Loc.T("Position (X, Y)"));
+            if (Style.PosControl("##pos" + sfx, ref c.X, ref c.Y, LastTl[slot], false)) changed = true;
+            Style.Row("");
+            if (ImGui.Button(Loc.T("Replacer ce cadre par défaut") + "##rst" + sfx)) { c.X = c.Y = -1; changed = true; }
+            ImGui.EndTable();
+        }
+
+        Style.Section(Loc.T("Barre d'incantation"));
+        if (Style.BeginForm("##cast" + sfx))
+        {
+            changed |= Style.CheckRow(Loc.T("Afficher"), "##castOn" + sfx, ref c.ShowCast);
+            if (castMovable)
+            {
+                changed |= Style.PercentRow(Loc.T("Taille"), "##castK" + sfx, ref c.CastScale, 0.5f, 3f);
+                Style.Row(Loc.T("Position (X, Y)"));
+                if (Style.PosControl("##castPos" + sfx, ref c.CastX, ref c.CastY, LastCastTl[slot], false)) changed = true;
+                Style.Row("");
+                if (ImGui.Button(Loc.T("Replacer l'incantation") + "##castRst" + sfx)) { c.CastX = c.CastY = -1; c.CastScale = 1f; changed = true; }
+            }
+            ImGui.EndTable();
+        }
+        ImGui.TextDisabled(Loc.T("L'incantation a sa propre taille : agrandir le cadre ne l'agrandit pas."));
+        return changed;
+    }
+
+    private static bool GaugeTab(GaugesConfig g)
+    {
+        var changed = false;
+        Style.Section(Loc.T("Affichage"));
+        if (Style.BeginForm("##gShow"))
+        {
+            changed |= Style.CheckRow(Loc.T("Afficher la jauge de job"), "##gOn", ref g.Enabled);
+            changed |= Style.CheckRow(Loc.T("Cacher la jauge du jeu"), "##gHide", ref g.HideNative);
+            ImGui.EndTable();
+        }
+        Style.Section(Loc.T("Taille et position"));
+        if (Style.BeginForm("##gPlace"))
+        {
+            changed |= Style.PercentRow(Loc.T("Taille"), "##gK", ref g.Scale, 0.5f, 3f);
+            Style.Row(Loc.T("Position (X, Y)"));
+            if (Style.PosControl("##gPos", ref g.X, ref g.Y, JobGauges.LastPos, false)) changed = true;
+            Style.Row("");
+            if (ImGui.Button(Loc.T("Remettre à la place par défaut##jauge"))) { g.X = g.Y = -1; changed = true; }
+            ImGui.EndTable();
+        }
         return changed;
     }
 }

@@ -122,7 +122,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Pi.UiBuilder.OpenMainUi += ToggleConfig;
         framework.Update += OnUpdate;
         commands.AddHandler(Cmd, new CommandInfo((_, _) => ToggleConfig()) { HelpMessage = "Ouvre le menu de SayaBar." });
+
+        // Rechargement à chaud (nouvelle version) : le menu se rouvre s'il était ouvert avant.
+        var reopen = ReopenMarker;
+        if (File.Exists(reopen)) { configWindow.IsOpen = true; File.Delete(reopen); }
     }
+
+    private string ReopenMarker => Path.Combine(Pi.GetPluginConfigDirectory(), "menu-ouvert");
 
     private static float Clamp(float v, float min, float max, float fallback) =>
         float.IsFinite(v) ? Math.Clamp(v, min, max) : fallback;
@@ -211,6 +217,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        try { if (configWindow.IsOpen) File.WriteAllText(ReopenMarker, ""); } catch { /* pas grave : le menu restera fermé */ }
         commands.RemoveHandler(Cmd);
         framework.Update -= OnUpdate;
         Pi.UiBuilder.OpenMainUi -= ToggleConfig;
@@ -745,8 +752,7 @@ internal sealed class ConfigWindow : Window
         ImGui.Separator();
         if (ImGui.Selectable($"{(cfg.Party.Enabled ? "● " : "○ ")}{Loc.T("Groupe")}##party", selected == -1)) selected = -1;
         if (ImGui.Selectable($"{(cfg.Boss.Enabled ? "● " : "○ ")}{Loc.T("Boss")}##boss", selected == -2)) selected = -2;
-        if (ImGui.Selectable($"{(cfg.Units.Enabled ? "● " : "○ ")}{Loc.T("Cadres joueur / cible")}##units", selected == -3)) selected = -3;
-        if (ImGui.Selectable($"{(cfg.Gauges.Enabled ? "● " : "○ ")}{Loc.T("Jauges de job")}##gauges", selected == -4)) selected = -4;
+        if (ImGui.Selectable($"{(cfg.Units.Enabled || cfg.Gauges.Enabled ? "● " : "○ ")}{Loc.T("Combat (PV, cible, jauge)")}##combat", selected is -3 or -4)) selected = -3;
         if (ImGui.Selectable($"{(cfg.Extras.Enabled ? "● " : "○ ")}{Loc.T("Extras (recharges, Limite, pull)")}##extras", selected == -5)) selected = -5;
         ImGui.Spacing();
         if (ImGui.Button(Loc.T("+ Nouvelle barre"), new Vector2(-1, 0)))
@@ -758,10 +764,10 @@ internal sealed class ConfigWindow : Window
         ImGui.EndChild();
         ImGui.SameLine();
 
-        if (selected == -3)
+        if (selected is -3 or -4)
         {
-            ImGui.BeginChild("##units", Vector2.Zero, false);
-            if (UnitFrames.DrawMenu(cfg.Units)) plugin.Save();
+            ImGui.BeginChild("##combat", Vector2.Zero, false);
+            if (UnitFrames.DrawCombatMenu(cfg)) plugin.Save();
             ImGui.EndChild();
             return;
         }
@@ -769,13 +775,6 @@ internal sealed class ConfigWindow : Window
         {
             ImGui.BeginChild("##extras", Vector2.Zero, false);
             if (Extras.DrawMenu(cfg.Extras)) plugin.Save();
-            ImGui.EndChild();
-            return;
-        }
-        if (selected == -4)
-        {
-            ImGui.BeginChild("##gauges", Vector2.Zero, false);
-            if (JobGauges.DrawMenu(cfg.Gauges)) plugin.Save();
             ImGui.EndChild();
             return;
         }

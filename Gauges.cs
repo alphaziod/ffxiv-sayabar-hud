@@ -61,6 +61,18 @@ internal sealed class JobGauges : IDisposable
 
     private static readonly Vector2 DefaultAnchor = new(56, 450);
     internal static Vector2 LastPos;   // position réelle (pour le menu)
+    internal static Vector2 LastSize;  // taille réelle ; zéro tant qu'aucune jauge n'a été dessinée
+
+    /// <summary>La jauge vue par le mode placement et par les réglages « tout le bloc ».</summary>
+    internal static Placement.Item Item(GaugesConfig c) => new()
+    {
+        Key = "gauge", Label = Loc.T("Jauge de job"), Group = Placement.Combat,
+        Min = LastPos, Max = LastPos + LastSize, Anchor = LastPos,
+        SetAnchor = p => { c.X = p.X; c.Y = p.Y; },
+        Resize = f => c.Scale = Math.Clamp(c.Scale * f, 0.5f, 3f),
+        Reset = () => { c.X = c.Y = -1; },
+        SizeText = () => $"{c.Scale * 100:0} %",
+    };
 
     internal IJobGauge? For(uint job) => all.FirstOrDefault(g => g.Jobs.Contains(job));
 
@@ -83,6 +95,7 @@ internal sealed class JobGauges : IDisposable
         // point qui sert de milieu du BAS de la jauge, pour tous les jobs : sous la barre d'incantation, à droite du cadre joueur.
         var pos = cfg.X < 0 ? vp.Pos + vp.Size / 2 + DefaultAnchor - new Vector2(size.X / 2, size.Y) : new Vector2(cfg.X, cfg.Y);
         LastPos = pos;
+        LastSize = size;
         if (!unlocked && plugin.CoveredByGameWindow(pos, pos + size)) return;   // l'interface du jeu passe devant
         var preview = ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         if (Style.Canvas("###SayaGauge", pos, size, unlocked, true, out var dl, out var moved))

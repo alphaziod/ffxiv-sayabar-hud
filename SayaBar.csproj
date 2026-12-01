@@ -10,7 +10,7 @@
     <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <Version>1.0.0.0</Version>
-    <DalamudPath Condition="'$(DalamudPath)' == ''">$(HOME)/.xlcore/dalamud/Hooks/15.0.4.1</DalamudPath>
+    <DalamudPath Condition="'$(DalamudPath)' == ''">$(HOME)/.xlcore/dalamud/Hooks/dev</DalamudPath>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Dalamud" HintPath="$(DalamudPath)/Dalamud.dll" Private="false" />

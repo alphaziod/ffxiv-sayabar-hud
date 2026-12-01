@@ -61,11 +61,59 @@ internal static class Style
     /// <summary>Échelle globale de tout SayaBar (Config.GlobalScale), mise à jour par Plugin à chaque image.</summary>
     internal static float Global = 1f;
 
+    // ---------- Mise en page du menu : sections titrées, libellé à gauche, réglage à droite ----------
+
+    private static readonly System.Numerics.Vector4 Accent = new(0.40f, 0.78f, 1f, 1f);
+
+    internal static void Section(string title)
+    {
+        ImGui.Spacing();
+        ImGui.Spacing();
+        ImGui.TextColored(Accent, title.ToUpperInvariant());
+        ImGui.Separator();
+        ImGui.Spacing();
+    }
+
+    internal static bool BeginForm(string id)
+    {
+        if (!ImGui.BeginTable(id, 2, ImGuiTableFlags.SizingStretchProp)) return false;
+        ImGui.TableSetupColumn("##l", ImGuiTableColumnFlags.WidthFixed, 280f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn("##r", ImGuiTableColumnFlags.WidthStretch);
+        return true;
+    }
+
+    /// <summary>Nouvelle ligne : libellé à gauche, puis le réglage qui suit prend toute la largeur de droite.</summary>
+    internal static void Row(string label)
+    {
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(label);
+        ImGui.TableNextColumn();
+        ImGui.SetNextItemWidth(-1);
+    }
+
+    internal static bool CheckRow(string label, string id, ref bool value)
+    {
+        Row(label);
+        return ImGui.Checkbox(id, ref value);
+    }
+
+    /// <summary>Taille affichée en % (1.00 = 100 %).</summary>
+    internal static bool PercentRow(string label, string id, ref float value, float min, float max)
+    {
+        Row(label);
+        var pct = value * 100f;
+        if (!ImGui.SliderFloat(id, ref pct, min * 100f, max * 100f, "%.0f %%")) return false;
+        value = pct / 100f;
+        return true;
+    }
+
     /// <summary>Position X / Y à la main (glisser ou taper). Affiche la position réelle à l'écran même quand X/Y = -1 (défaut).</summary>
-    internal static bool PosControl(string id, ref float x, ref float y, Vector2 current)
+    internal static bool PosControl(string id, ref float x, ref float y, Vector2 current, bool label = true)
     {
         var p = x < 0 ? current : new Vector2(x, y);
-        if (!ImGui.DragFloat2(Loc.T("Position (X, Y)") + id, ref p, 1f, 0f, 8000f, "%.0f")) return false;
+        if (!ImGui.DragFloat2((label ? Loc.T("Position (X, Y)") : "") + id, ref p, 1f, 0f, 8000f, "%.0f")) return false;
         x = p.X; y = p.Y;
         return true;
     }
