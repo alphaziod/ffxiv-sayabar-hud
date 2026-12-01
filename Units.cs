@@ -22,7 +22,7 @@ public sealed class UnitFrameConfig
     public bool ShowCast = true;
     public bool ShowBuffs = true;
     public bool ShowDebuffs = true;
-    public bool HideWorldBuffs = false;   // nourriture, buffs de CL, manuels, sanctuaire… (rien de combat)
+    public bool HideWorldBuffs = false;   // ancien réglage par cadre : repris une fois dans UnitsConfig.HideWorldBuffs
     // Barre d'incantation : un élément à part, avec SA taille et SA place (indépendantes de celles du cadre).
     public float CastX = -1, CastY = -1;  // coin haut-gauche ; -1 = place DelvUI (suit le cadre quand on le déplace)
     public float CastScale = 1f;
@@ -33,6 +33,7 @@ public sealed class UnitsConfig
 {
     public bool Enabled = true;
     public bool HideNativeCast = true;    // cache la barre d'incantation du jeu (« _CastBar »)
+    public bool HideWorldBuffs = false;   // UNE option pour tous les cadres : repas, buffs de CL, manuels, sanctuaire…
     public UnitFrameConfig Player = new();
     // La barre de boss montre déjà son incantation, ses buffs et ses débuffs : pas en double sur le cadre cible.
     public UnitFrameConfig Target = new() { ShowCast = false, ShowBuffs = false, ShowDebuffs = false };
@@ -298,6 +299,12 @@ internal sealed class UnitFrames : IDisposable
         if (wantHidden) { Style.SetNativeVisible(gui, "_CastBar", false); nativeHidden = true; }
         else if (nativeHidden) { Style.SetNativeVisible(gui, "_CastBar", true); nativeHidden = false; }
         if (!cfg.Enabled) return;
+        if (cfg.Player.HideWorldBuffs || cfg.Target.HideWorldBuffs)   // ancien réglage par cadre → option unique
+        {
+            cfg.HideWorldBuffs = true;
+            cfg.Player.HideWorldBuffs = cfg.Target.HideWorldBuffs = false;
+            plugin.Save();
+        }
 
         var preview = unlocked || ImGui.GetFrameCount() - MenuFrame <= 2 || plugin.Cfg.ShowAll;
         var me = objects.LocalPlayer;
@@ -311,7 +318,7 @@ internal sealed class UnitFrames : IDisposable
         void DrawUnit(Slot slot, UnitFrameConfig frame, IGameObject? actor)
         {
             if (!frame.Enabled) return;
-            var view = Read(slot, actor, myId, slot != Slot.TargetOfTarget && (frame.ShowBuffs || frame.ShowDebuffs), frame.HideWorldBuffs);
+            var view = Read(slot, actor, myId, slot != Slot.TargetOfTarget && (frame.ShowBuffs || frame.ShowDebuffs), cfg.HideWorldBuffs);
             if (actor == null && preview && (slot == Slot.Player || target == null)) view = Example(slot);
             if (view == null) return;
             // Aperçu (menu ouvert, « Aperçu de placement » ou barres déverrouillées) : incantation d'exemple
@@ -715,9 +722,9 @@ internal sealed class UnitFrames : IDisposable
         var changed = false;
         if (!ImGui.BeginTabBar("##combatTabs")) return false;
         if (ImGui.BeginTabItem(Loc.T("Bloc entier"))) { changed |= BlockTab(all); ImGui.EndTabItem(); }
-        if (ImGui.BeginTabItem(Loc.T("Joueur"))) { changed |= FrameTab("p", all.Units.Player, 0, true, true); ImGui.EndTabItem(); }
-        if (ImGui.BeginTabItem(Loc.T("Cible"))) { changed |= FrameTab("t", all.Units.Target, 1, true, true); ImGui.EndTabItem(); }
-        if (ImGui.BeginTabItem(Loc.T("Cible de la cible"))) { changed |= FrameTab("tt", all.Units.TargetOfTarget, 2, false, false); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Joueur"))) { changed |= FrameTab("p", all.Units, all.Units.Player, 0, true, true); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Cible"))) { changed |= FrameTab("t", all.Units, all.Units.Target, 1, true, true); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Cible de la cible"))) { changed |= FrameTab("tt", all.Units, all.Units.TargetOfTarget, 2, false, false); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem(Loc.T("Jauge de job"))) { changed |= GaugeTab(all.Gauges); ImGui.EndTabItem(); }
         ImGui.EndTabBar();
         return changed;
@@ -772,12 +779,13 @@ internal sealed class UnitFrames : IDisposable
             changed |= Style.CheckRow(Loc.T("Afficher la jauge de job"), "##gaugeOn", ref all.Gauges.Enabled);
             changed |= Style.CheckRow(Loc.T("Cacher la barre d'incantation du jeu"), "##hideCast", ref all.Units.HideNativeCast);
             changed |= Style.CheckRow(Loc.T("Cacher la jauge du jeu"), "##hideGauge", ref all.Gauges.HideNative);
+            changed |= Style.CheckRow(Loc.T("Cacher les buffs du monde (repas, CL, manuels, sanctuaire…)"), "##worldAll", ref all.Units.HideWorldBuffs);
             ImGui.EndTable();
         }
         return changed;
     }
 
-    private static bool FrameTab(string sfx, UnitFrameConfig c, int slot, bool auras, bool castMovable)
+    private static bool FrameTab(string sfx, UnitsConfig units, UnitFrameConfig c, int slot, bool auras, bool castMovable)
     {
         var changed = false;
         Style.Section(Loc.T("Affichage"));
@@ -789,7 +797,7 @@ internal sealed class UnitFrames : IDisposable
             {
                 changed |= Style.CheckRow(Loc.T("Buffs"), "##buf" + sfx, ref c.ShowBuffs);
                 changed |= Style.CheckRow(Loc.T("Débuffs"), "##deb" + sfx, ref c.ShowDebuffs);
-                changed |= Style.CheckRow(Loc.T("Cacher les buffs du monde (repas, CL, manuels, sanctuaire…)"), "##world" + sfx, ref c.HideWorldBuffs);
+                changed |= Style.CheckRow(Loc.T("Cacher les buffs du monde (repas, CL, manuels, sanctuaire…)"), "##world" + sfx, ref units.HideWorldBuffs);
             }
             ImGui.EndTable();
         }
