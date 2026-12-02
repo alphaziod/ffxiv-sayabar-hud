@@ -3,7 +3,7 @@
     "Author": "saya",
     "Name": "SayaBar",
     "InternalName": "SayaBar",
-    "AssemblyVersion": "1.2.0.0",
+    "AssemblyVersion": "1.2.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "LoadPriority": 0,
