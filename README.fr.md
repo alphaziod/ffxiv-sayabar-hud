@@ -76,7 +76,7 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 
 ## Compiler
 
-Maintenance : lire d'abord [AGENTS.fr.md](AGENTS.fr.md) (architecture, règles, release).
+Maintenance : lire d'abord [AGENTS.md](AGENTS.md) (en anglais : architecture, règles, release).
 
 ```
 dotnet build SayaBar.csproj -c Release -p:DalamudPath=/chemin/vers/Dalamud

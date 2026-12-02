@@ -1,7 +1,5 @@
 # AGENTS.md — maintaining SayaBar
 
-**English** · [Français](AGENTS.fr.md)
-
 Guide for anyone (human or coding agent) changing this repository. Read it before touching the code.
 
 ## What SayaBar is
