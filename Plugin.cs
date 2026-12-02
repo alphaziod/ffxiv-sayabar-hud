@@ -756,7 +756,7 @@ internal sealed class ConfigWindow : Window
         if (ImGui.Selectable($"{(cfg.Party.Enabled ? "● " : "○ ")}{Loc.T("Groupe")}##party", selected == -1)) selected = -1;
         if (ImGui.Selectable($"{(cfg.Boss.Enabled ? "● " : "○ ")}{Loc.T("Boss")}##boss", selected == -2)) selected = -2;
         if (ImGui.Selectable($"{(cfg.Units.Enabled || cfg.Gauges.Enabled ? "● " : "○ ")}{Loc.T("Combat (PV, cible, jauge)")}##combat", selected is -3 or -4)) selected = -3;
-        if (ImGui.Selectable($"{(cfg.Extras.Enabled ? "● " : "○ ")}{Loc.T("Extras (recharges, Limite, pull)")}##extras", selected == -5)) selected = -5;
+        if (ImGui.Selectable($"{(cfg.Extras.Enabled ? "● " : "○ ")}{Loc.T("Extras (recharges, pull)")}##extras", selected == -5)) selected = -5;
         ImGui.Spacing();
         if (ImGui.Button(Loc.T("+ Nouvelle barre"), new Vector2(-1, 0)))
         {

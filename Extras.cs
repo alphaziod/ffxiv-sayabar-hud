@@ -25,7 +25,8 @@ public sealed class ExtrasConfig
     public float PartyX = -1, PartyY = -1;     // coin haut-gauche ; -1 = position DelvUI
     public float PartyScale = 1f;
 
-    public bool LimitBreak;
+    public bool LimitBreak;              // barre de Transcendance (page Combat), indépendante de « Afficher les extras »
+    public bool HideNativeLimit = true;  // cache la jauge de Transcendance du jeu (« _LimitBreak ») quand la nôtre est active
     public float LimitX = -1, LimitY = -1;
     public float LimitScale = 1f;
 
@@ -80,6 +81,7 @@ internal sealed unsafe class Extras : IDisposable
     private readonly Dictionary<(uint entity, uint action), double> used = [];
     private readonly Dictionary<uint, (string name, uint icon)> actionInfo = [];
     private float pullTotal;
+    private bool nativeLimitHidden;
 
     public Extras(Plugin plugin, IObjectTable objects, IPartyList party, IDataManager data, ITextureProvider textures, IGameGui gui,
         ICondition condition, IGameInteropProvider interop, IPluginLog log)
@@ -175,10 +177,14 @@ internal sealed unsafe class Extras : IDisposable
     public void Draw(bool unlocked)
     {
         var cfg = plugin.Cfg.Extras;
-        if (!cfg.Enabled) return;
         var preview = Preview;
+        // Transcendance : réglée dans la page Combat, donc dessinée même quand les autres extras sont coupés.
+        var wantHidden = cfg.LimitBreak && cfg.HideNativeLimit;
+        if (wantHidden) { Style.SetNativeVisible(gui, "_LimitBreak", false); nativeLimitHidden = true; }
+        else if (nativeLimitHidden) { Style.SetNativeVisible(gui, "_LimitBreak", true); nativeLimitHidden = false; }
+        if (cfg.LimitBreak) DrawLimit(cfg, unlocked, preview || LimitPreview);
+        if (!cfg.Enabled) return;
         if (cfg.PartyCooldowns) DrawPartyCooldowns(cfg, unlocked, preview);
-        if (cfg.LimitBreak) DrawLimit(cfg, unlocked, preview);
         if (cfg.PullTimer) DrawPull(cfg, unlocked, preview);
     }
 
@@ -279,6 +285,8 @@ internal sealed unsafe class Extras : IDisposable
         }
         var size = new Vector2(500, 10) * k;
         var def = Center() + new Vector2(0, -576) - size / 2;
+        var at = cfg.LimitX < 0 ? def : new Vector2(cfg.LimitX, cfg.LimitY);
+        if (!unlocked && plugin.CoveredByGameWindow(at, at + size)) return;   // une fenêtre du jeu la touche : barre entière cachée
         if (!Place("###SayaLimit", ref cfg.LimitX, ref cfg.LimitY, def, size, unlocked, out var dl, out var o)) { ImGui.End(); return; }
         var gap = 2 * k;
         var w = (size.X - gap * (bars - 1)) / bars;
@@ -341,13 +349,7 @@ internal sealed unsafe class Extras : IDisposable
         if (Style.PosControl("##xp", ref cfg.PartyX, ref cfg.PartyY, Last.GetValueOrDefault("###SayaPartyCd"))) changed = true;
         if (ImGui.Button(Loc.T("Remettre à la place par défaut##xp"))) { cfg.PartyX = cfg.PartyY = -1; changed = true; }
 
-        ImGui.Separator();
-        var l = cfg.LimitBreak;
-        if (ImGui.Checkbox(Loc.T("Barre de Limite##xl"), ref l)) { cfg.LimitBreak = l; changed = true; }
-        var ls = cfg.LimitScale;
-        if (ImGui.SliderFloat(Loc.T("Échelle##xl"), ref ls, 0.5f, 3f, "%.2f")) { cfg.LimitScale = ls; changed = true; }
-        if (Style.PosControl("##xl", ref cfg.LimitX, ref cfg.LimitY, Last.GetValueOrDefault("###SayaLimit"))) changed = true;
-        if (ImGui.Button(Loc.T("Remettre à la place par défaut##xl"))) { cfg.LimitX = cfg.LimitY = -1; changed = true; }
+        ImGui.TextDisabled(Loc.T("La barre de Transcendance se règle dans la page Combat."));
 
         ImGui.Separator();
         var u = cfg.PullTimer;
@@ -365,6 +367,36 @@ internal sealed unsafe class Extras : IDisposable
     public void Dispose()
     {
         hook?.Dispose();
+        if (nativeLimitHidden) Style.SetNativeVisible(gui, "_LimitBreak", true);
+    }
+
+    // Aperçu de la barre de Transcendance pendant que son onglet est ouvert (sinon invisible tant que la jauge est vide).
+    internal static int LimitTabFrame = -10;
+    private static bool LimitPreview => ImGui.GetFrameCount() - LimitTabFrame < 3;
+
+    internal static bool DrawLimitTab(ExtrasConfig cfg)
+    {
+        LimitTabFrame = ImGui.GetFrameCount();
+        var changed = false;
+        Style.Section(Loc.T("Affichage"));
+        if (Style.BeginForm("##lbShow"))
+        {
+            changed |= Style.CheckRow(Loc.T("Afficher la barre de Transcendance"), "##lbOn", ref cfg.LimitBreak);
+            changed |= Style.CheckRow(Loc.T("Cacher la jauge de Transcendance du jeu"), "##lbHide", ref cfg.HideNativeLimit);
+            ImGui.EndTable();
+        }
+        ImGui.TextDisabled(Loc.T("Visible seulement quand la jauge se remplit (en groupe), et cachée dès qu'une fenêtre du jeu la touche."));
+        Style.Section(Loc.T("Taille et position"));
+        if (Style.BeginForm("##lbPlace"))
+        {
+            changed |= Style.PercentRow(Loc.T("Taille"), "##lbK", ref cfg.LimitScale, 0.5f, 3f);
+            Style.Row(Loc.T("Position (X, Y)"));
+            if (Style.PosControl("##lbPos", ref cfg.LimitX, ref cfg.LimitY, Last.GetValueOrDefault("###SayaLimit"), false)) changed = true;
+            Style.Row("");
+            if (ImGui.Button(Loc.T("Remettre à la place par défaut##lb"))) { cfg.LimitX = cfg.LimitY = -1; changed = true; }
+            ImGui.EndTable();
+        }
+        return changed;
     }
 }
 
@@ -372,12 +404,18 @@ internal static partial class Loc
 {
     private static readonly Dictionary<string, (string en, string ja, string de)> ExtrasTexts = new()
     {
-        ["Extras (recharges, Limite, pull)"] = ("Extras (cooldowns, limit break, pull)", "その他（リキャスト・リミット・カウント）", "Extras (Abklingzeiten, Limitrausch, Pull)"),
+        ["Extras (recharges, pull)"] = ("Extras (cooldowns, pull)", "その他（リキャスト・カウント）", "Extras (Abklingzeiten, Pull)"),
         ["Afficher les extras"] = ("Show extras", "その他を表示", "Extras anzeigen"),
         ["Recharges du groupe"] = ("Party cooldowns", "パーティのリキャスト", "Gruppen-Abklingzeiten"),
         ["Buffs de raid des alliés (Divination, Fraternité…), dans une instance en groupe."] =
             ("Allies' raid buffs (Divination, Brotherhood…), in a duty with a party.", "味方のレイドバフ（ディヴィネーション、桃園結義など）。パーティでのコンテンツ内。", "Raid-Buffs der Verbündeten (Divination, Bruderschaft …), in einer Instanz in der Gruppe."),
-        ["Barre de Limite"] = ("Limit Break bar", "リミットブレイクゲージ", "Limitrausch-Leiste"),
+        ["Transcendance"] = ("Limit Break", "リミットブレイク", "Limitrausch"),
+        ["Afficher la barre de Transcendance"] = ("Show the Limit Break bar", "リミットブレイクゲージを表示", "Limitrausch-Leiste anzeigen"),
+        ["Cacher la jauge de Transcendance du jeu"] = ("Hide the game's Limit Break gauge", "ゲームのリミットブレイクゲージを隠す", "Spieleigene Limitrausch-Leiste ausblenden"),
+        ["Visible seulement quand la jauge se remplit (en groupe), et cachée dès qu'une fenêtre du jeu la touche."] =
+            ("Only visible while the gauge fills (in a party), and hidden as soon as a game window touches it.", "ゲージが溜まっている時（パーティ中）のみ表示。ゲームのウィンドウが重なると隠れます。", "Nur sichtbar, solange sich die Leiste füllt (in der Gruppe), und ausgeblendet, sobald ein Spielfenster sie berührt."),
+        ["La barre de Transcendance se règle dans la page Combat."] =
+            ("The Limit Break bar is set in the Combat page.", "リミットブレイクゲージは「戦闘」ページで設定します。", "Die Limitrausch-Leiste wird auf der Seite „Kampf“ eingestellt."),
         ["Compte à rebours du pull"] = ("Pull countdown", "カウントダウン", "Pull-Countdown"),
         ["Déverrouille la barre pour déplacer chaque élément."] =
             ("Unlock the bar to move each element.", "各要素を動かすにはバーのロックを解除してください。", "Leiste entsperren, um jedes Element zu verschieben."),

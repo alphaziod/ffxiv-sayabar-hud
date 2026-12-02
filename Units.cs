@@ -760,6 +760,7 @@ internal sealed class UnitFrames : IDisposable
         if (ImGui.BeginTabItem(Loc.T("Cible"))) { changed |= FrameTab("t", all.Units, all.Units.Target, 1, true, true); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem(Loc.T("Cible de la cible"))) { changed |= FrameTab("tt", all.Units, all.Units.TargetOfTarget, 2, false, false); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem(Loc.T("Jauge de job"))) { changed |= GaugeTab(all.Gauges); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem(Loc.T("Transcendance"))) { changed |= Extras.DrawLimitTab(all.Extras); ImGui.EndTabItem(); }
         ImGui.EndTabBar();
         return changed;
     }
