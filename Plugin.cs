@@ -360,12 +360,15 @@ public sealed unsafe class Plugin : IDalamudPlugin
             bar.X < 0 ? vp.Pos.X + (vp.Size.X - total.X) / 2 : bar.X,
             bar.Y < 0 ? vp.Pos.Y + vp.Size.Y * 0.78f : bar.Y);
         var unlocked = !Cfg.Locked;
+        // Une fenêtre du jeu (dialogue, Journal…) touche la barre : toute la barre disparaît, pas seulement les boutons
+        // recouverts (sinon 2-3 boutons restent visibles à côté). Pas de fenêtre ImGui non plus : rien ne bloque les clics.
+        var covered = bar.HideBehindGameWindows && CoveredByGameWindow(pos, pos + total);
+        if (covered && !unlocked) return;
         ImGui.SetNextWindowPos(pos, unlocked ? ImGuiCond.Appearing : ImGuiCond.Always);
         ImGui.SetNextWindowSize(total, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, unlocked ? 1f : 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 5f);
-        var covered = bar.HideBehindGameWindows && CoveredByGameWindow(pos, pos + total);
         var alpha = covered ? 0u : (uint)(Math.Clamp(bar.BackgroundAlpha, 0f, 1f) * 255) << 24;
         ImGui.PushStyleColor(ImGuiCol.WindowBg, unlocked ? 0xC0603010u : alpha | 0x00101010u);
         ImGui.PushStyleColor(ImGuiCol.Border, 0xFF40C8FFu);
