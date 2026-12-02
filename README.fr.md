@@ -48,11 +48,18 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 - **Aperçu de placement** : faux groupe, faux boss et fausse cible pour tout placer d'un coup ; il s'éteint tout seul en fermant le menu.
 - Utilise la police **Expressway** de DelvUI quand DelvUI est installé (copie privée dans ton dossier de config, jamais distribuée) ; sinon la police du jeu.
 
+## Prérequis
+
+| Quoi | Obligatoire ? | Pourquoi |
+|---|---|---|
+| [XIVLauncher](https://goatcorp.github.io/) avec [Dalamud](https://github.com/goatcorp/Dalamud) (API 15) | **Oui** | SayaBar est un plugin Dalamud. |
+| [DelvUI](https://github.com/DelvUI/DelvUI) | Non | Seulement pour la police Expressway. Sans lui, la police du jeu est utilisée. SayaBar remplace l'interface de DelvUI : tu peux désactiver DelvUI après le premier lancement. |
+
 ## Installation
 
 1. En jeu, ouvre `/xlsettings` → **Expérimental** → **Dépôts de plugins personnalisés** et ajoute :
    ```
-   https://raw.githubusercontent.com/alphaziod/sayabar/main/repo.json
+   https://raw.githubusercontent.com/alphaziod/ffxiv-sayabar-hud/main/repo.json
    ```
 2. Enregistre, puis installe **SayaBar** depuis `/xlplugins`.
 3. Tape `/sayabar` pour ouvrir les réglages. Cache tes barres natives avec `/hotbar display 1 off` (puis 2, 3…) :
@@ -68,6 +75,8 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 | Boss | Échelle, largeur, hauteur de barre, incantation, bonus / malus, PV en chiffres, position |
 
 ## Compiler
+
+Maintenance : lire d'abord [AGENTS.fr.md](AGENTS.fr.md) (architecture, règles, release).
 
 ```
 dotnet build SayaBar.csproj -c Release -p:DalamudPath=/chemin/vers/Dalamud

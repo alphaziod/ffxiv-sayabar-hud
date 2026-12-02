@@ -43,11 +43,18 @@ The interface is available in the four languages of the game: **English, French,
 - **Placement preview**: fake party, boss and target to place everything at once; it turns itself off when the menu closes.
 - Uses DelvUI's **Expressway** font when DelvUI is installed (a private copy is kept in your config folder, never distributed); otherwise the game's own font.
 
+## Requirements
+
+| What | Required? | Why |
+|---|---|---|
+| [XIVLauncher](https://goatcorp.github.io/) with [Dalamud](https://github.com/goatcorp/Dalamud) (API 15) | **Required** | SayaBar is a Dalamud plugin. |
+| [DelvUI](https://github.com/DelvUI/DelvUI) | Optional | Only to get the Expressway font. Without it, the game's font is used. SayaBar replaces DelvUI's HUD, so you can disable DelvUI after the first launch. |
+
 ## Install
 
 1. In game, open `/xlsettings` → **Experimental** → **Custom Plugin Repositories** and add:
    ```
-   https://raw.githubusercontent.com/alphaziod/sayabar/main/repo.json
+   https://raw.githubusercontent.com/alphaziod/ffxiv-sayabar-hud/main/repo.json
    ```
 2. Save, then install **SayaBar** from `/xlplugins`.
 3. Type `/sayabar` to open the settings. Hide your native hotbars with `/hotbar display 1 off` (and 2, 3…): their
@@ -63,6 +70,8 @@ The interface is available in the four languages of the game: **English, French,
 | Boss | Scale, width, bar height, cast, buffs / debuffs, HP numbers, position |
 
 ## Build
+
+Maintainers: read [AGENTS.md](AGENTS.md) first (architecture, rules, release).
 
 ```
 dotnet build SayaBar.csproj -c Release -p:DalamudPath=/path/to/Dalamud

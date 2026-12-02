@@ -9,11 +9,11 @@
     "LoadPriority": 0,
     "Punchline": "DelvUI-style HUD: hotbars, unit frames, job gauges, party frames and boss bar, mirrored live from the game.",
     "Description": "Flat hotbars mirrored live from your native hotbars (keybinds, cooldowns, charges, proc glow, upgraded actions), unit frames for you, your target and your target's target (HP, mana, shield, casts, buffs and debuffs), job gauges for all 21 jobs, party frames for 4, 8 and 24-player content with role-coloured job icons, and a boss bar with HP, casts and your DoTs. Everything slides under game windows. English, French, German and Japanese. Type /sayabar.",
-    "RepoUrl": "https://github.com/alphaziod/sayabar",
+    "RepoUrl": "https://github.com/alphaziod/ffxiv-sayabar-hud",
     "Tags": ["UI", "hotbar", "party", "healer"],
-    "DownloadLinkInstall": "https://github.com/alphaziod/sayabar/releases/latest/download/SayaBar.zip",
-    "DownloadLinkUpdate": "https://github.com/alphaziod/sayabar/releases/latest/download/SayaBar.zip",
-    "DownloadLinkTesting": "https://github.com/alphaziod/sayabar/releases/latest/download/SayaBar.zip",
+    "DownloadLinkInstall": "https://github.com/alphaziod/ffxiv-sayabar-hud/releases/latest/download/SayaBar.zip",
+    "DownloadLinkUpdate": "https://github.com/alphaziod/ffxiv-sayabar-hud/releases/latest/download/SayaBar.zip",
+    "DownloadLinkTesting": "https://github.com/alphaziod/ffxiv-sayabar-hud/releases/latest/download/SayaBar.zip",
     "IsTestingExclusive": false
   }
 ]
