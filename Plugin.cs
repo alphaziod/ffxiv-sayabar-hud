@@ -47,8 +47,9 @@ public sealed class BarConfig
 public sealed class Config : IPluginConfiguration
 {
     public int Version { get; set; } = 3;
-    public bool Locked = true;
-    public bool ShowAll;                 // « Tout afficher » : aperçu boss + groupe + alliance
+    public bool Locked = true;           // un seul verrou pour toutes les configs (lu et écrit dans la générale)
+    [Newtonsoft.Json.JsonIgnore]
+    public bool ShowAll;                 // « Aperçu de placement » : jamais enregistré, donc jamais allumé au démarrage
     public List<BarConfig> Bars = [];   // rempli après chargement (même raison que Rows)
     public PartyConfig Party = new();
     public BossConfig Boss = new();
@@ -60,7 +61,7 @@ public sealed class Config : IPluginConfiguration
 
 internal readonly record struct Cell(uint Bar, uint Slot, bool Empty);
 
-public sealed unsafe class Plugin : IDalamudPlugin
+public sealed unsafe partial class Plugin : IDalamudPlugin
 {
     private const string Cmd = "/sayabar";
     internal readonly IDalamudPluginInterface Pi;
@@ -246,12 +247,21 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var next = own ?? general;
         var id = own != null ? job : 0u;
         if (ReferenceEquals(next, Cfg) && id == Jobs.ActiveJob) return;
-        next.Locked = Cfg.Locked;     // le menu ouvert (déverrouillage, aperçu) reste dans le même état
+        next.Locked = general.Locked; // verrou commun à toutes les configs
+        // l'aperçu reste dans le même état en changeant de config
         next.ShowAll = Cfg.ShowAll;
         Cfg = next;
         Jobs.ActiveJob = id;
         layoutCache.Clear();
         log.Information("[SayaBar] config utilisée : {0}", id != 0 ? Jobs.Name(id) : "générale");
+    }
+
+    /// <summary>Verrou commun à toutes les configs : enregistré dans la générale, recopié dans celle utilisée.</summary>
+    internal void SetLocked(bool locked)
+    {
+        Cfg.Locked = general.Locked = locked;
+        Save();
+        if (!ReferenceEquals(Cfg, general)) Pi.SavePluginConfig(general);
     }
 
     /// <summary>Menu : éditer (et voir à l'écran) la config de ce job, ou la générale (0).</summary>
@@ -317,6 +327,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         FollowJob();
         Party.Update();
         Units.Update();
+        UpdateHotbarEdits();
         if (pendingClick is not { } c) return;
         pendingClick = null;
         if (ShouldHide()) return;                       // déconnexion, zone, cinématique : clic jeté
@@ -387,7 +398,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var japanese = Loc.Lang == "ja" || clientState.ClientLanguage == Dalamud.Game.ClientLanguage.Japanese;
         Style.Global = float.IsFinite(Cfg.GlobalScale) ? Math.Clamp(Cfg.GlobalScale, 0.5f, 2f) : 1f;
         using var pushed = font is { Available: true } && !japanese ? font.Push() : null;
-        if (ShouldHide()) return;
+        BeginHotbarFrame();
+        if (ShouldHide()) { slotDrag = null; return; }
         var hb = RaptureHotbarModule.Instance();
         var am = ActionManager.Instance();
         var barsReady = hb != null && am != null && hb->ModuleReady;   // le groupe et le boss n'en dépendent pas
@@ -403,6 +415,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             var idx = i;
             Guard("barre", () => DrawBar(idx, bar, hb, am));
         }
+        if (!barsReady) slotDrag = null;
+        Guard("glisser", EndHotbarFrame);
         Guard("groupe", () => Party.Draw(!Cfg.Locked));
         Guard("boss", () => Boss.Draw(!Cfg.Locked));
         using (frameFont is { Available: true } && !japanese ? frameFont.Push() : null)
@@ -433,6 +447,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // recouverts (sinon 2-3 boutons restent visibles à côté). Pas de fenêtre ImGui non plus : rien ne bloque les clics.
         var covered = bar.HideBehindGameWindows && CoveredByGameWindow(pos, pos + total);
         if (covered && !unlocked) return;
+        barRects.Add((pos, pos + total));
         ImGui.SetNextWindowPos(pos, unlocked ? ImGuiCond.Appearing : ImGuiCond.Always);
         ImGui.SetNextWindowSize(total, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -483,6 +498,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (slot == null || slot->CommandType == RaptureHotbarModule.HotbarSlotType.Empty)
         {
             if (unlocked) dl.AddRect(p0, p1, 0x60FFFFFF, 4f, ImDrawFlags.None, 1f);
+            TrackSlot(dl, barIdx, slotIdx, p0, p1, unlocked, false, 0, id);
             return;
         }
 
@@ -499,6 +515,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             dl.AddImageRounded(tex.GetWrapOrEmpty().Handle, p0, p1, uv0, Vector2.One - uv0, 0xFFFFFFFF, 4f);
         }
 
+        TrackSlot(dl, barIdx, slotIdx, p0, p1, unlocked, true, iconId, id);
         var hovered = false;
         if (!unlocked)
         {
@@ -787,7 +804,7 @@ internal sealed class ConfigWindow : Window
 
     public override void OnClose()
     {
-        plugin.Cfg.Locked = true;
+        // Le verrou ne bouge pas : il ne change qu'avec sa case (déverrouiller, fermer le menu, revenir le cocher).
         plugin.Cfg.ShowAll = false;   // l'aperçu (faux groupe, faux boss…) ne reste jamais affiché en jeu
         plugin.Save();
         plugin.StopEditing();         // la config du job joué reprend sa place
@@ -797,7 +814,7 @@ internal sealed class ConfigWindow : Window
     {
         var cfg = plugin.Cfg;
         var locked = cfg.Locked;
-        if (ImGui.Checkbox(Loc.T("Verrouiller les barres"), ref locked)) { cfg.Locked = locked; plugin.Save(); }
+        if (ImGui.Checkbox(Loc.T("Verrouiller les barres"), ref locked)) plugin.SetLocked(locked);
         ImGui.SameLine();
         var all = cfg.ShowAll;
         if (ImGui.Checkbox(Loc.T("Aperçu de placement (faux exemples, s'éteint en fermant le menu)"), ref all))
