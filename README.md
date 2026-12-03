@@ -41,6 +41,7 @@ The interface is available in the four languages of the game: **English, French,
 ### Comfort
 - Every element **slides under game windows** (Journal, Character, Duty Finder…), and clicks go to the window.
 - **Placement preview**: fake party, boss and target to place everything at once; it turns itself off when the menu closes.
+- **Per-job configs**: one click copies your general config for the job you play; the whole menu then edits that job's config, and SayaBar switches to it by itself when you change job. A job without its own config uses the general one.
 - Uses DelvUI's **Expressway** font when DelvUI is installed (a private copy is kept in your config folder, never distributed); otherwise the game's own font.
 
 ## Requirements
@@ -64,7 +65,7 @@ The interface is available in the four languages of the game: **English, French,
 
 | Section | What you set |
 | --- | --- |
-| Top of the window | Lock / unlock (drag everything with the mouse), **Placement preview** |
+| Top of the window | Lock / unlock (drag everything with the mouse), **Placement preview**, **Editing config** (General or a job: + Copy for the current job, Delete) |
 | A bar | Name, size, spacing, opacity, visibility, keybind size and corner, layout rows and presets |
 | Party | Profile (4 / 8 / raid 24): width, row height, position; alliance size and position; range, sort by role, heals over time, debuffs |
 | Boss | Scale, width, bar height, cast, buffs / debuffs, HP numbers, position |

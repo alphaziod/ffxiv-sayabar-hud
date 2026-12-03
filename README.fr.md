@@ -46,6 +46,7 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 ### Confort
 - Tout **passe sous les fenêtres du jeu** (Journal, Personnage, Outil de mission…), et le clic va à la fenêtre.
 - **Aperçu de placement** : faux groupe, faux boss et fausse cible pour tout placer d'un coup ; il s'éteint tout seul en fermant le menu.
+- **Configs par job** : un clic copie ta config générale pour le job joué ; tout le menu règle alors la config de ce job, et SayaBar la reprend tout seul quand tu changes de job. Un job sans config prend la config générale.
 - Utilise la police **Expressway** de DelvUI quand DelvUI est installé (copie privée dans ton dossier de config, jamais distribuée) ; sinon la police du jeu.
 
 ## Prérequis
@@ -69,7 +70,7 @@ L'interface existe dans les quatre langues du jeu : **français, anglais, allema
 
 | Section | Ce que tu règles |
 | --- | --- |
-| Haut de la fenêtre | Verrouiller / déverrouiller (tout glisser à la souris), **Aperçu de placement** |
+| Haut de la fenêtre | Verrouiller / déverrouiller (tout glisser à la souris), **Aperçu de placement**, **Config éditée** (générale ou un job : + Copier pour le job joué, Supprimer) |
 | Une barre | Nom, taille, espacement, opacité, visibilité, taille et coin des touches, rangées et modèles |
 | Groupe | Profil (4 / 8 / raid 24) : largeur, hauteur des lignes, position ; taille et position de l'alliance ; portée, tri par rôle, soins sur la durée, debuffs |
 | Boss | Échelle, largeur, hauteur de barre, incantation, bonus / malus, PV en chiffres, position |

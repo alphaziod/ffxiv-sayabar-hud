@@ -71,7 +71,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly IGameGui gameGui;
     private readonly IClientState clientState;
     private readonly IPluginLog log;
-    internal readonly Config Cfg;
+    /// <summary>Config utilisée maintenant : la générale, ou celle du job joué s'il en a une (voir JobProfiles).</summary>
+    internal Config Cfg { get; private set; }
+    private readonly Config general;
+    internal readonly JobProfiles Jobs;
+    private readonly IObjectTable objects;
     private readonly WindowSystem windows = new("SayaBar");
     private readonly ConfigWindow configWindow;
     internal readonly PartyFrames Party;
@@ -104,7 +108,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
         this.log = log;
         Loc.Lang = Pi.UiLanguage;
         Pi.LanguageChanged += OnLanguageChanged;
-        Cfg = LoadConfig();
+        Cfg = general = LoadConfig();
+        objects = objectTable;
+        Jobs = new JobProfiles(Path.Combine(Pi.GetPluginConfigDirectory(), "jobs"), dataManager, log);
         Party = new PartyFrames(this, partyList, objectTable, targetManager, textureProvider, dataManager);
         Boss = new BossBar(this, objectTable, dataManager, condition, textureProvider);
         Units = new UnitFrames(this, objectTable, targetManager, dataManager, textureProvider, gameGui, condition);
@@ -179,23 +185,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         {
             if (Pi.GetPluginConfig() is Config c && c.Version >= 2 && c.Bars.Count > 0)
             {
-                foreach (var b in c.Bars)
-                    if (b.Rows.Count == 0) b.Rows = [.. BarConfig.NativeLayout];
-                foreach (var b in c.Bars)
-                {
-                    b.IconSize = Clamp(b.IconSize, 16, 160, 56);
-                    b.Spacing = Clamp(b.Spacing, 0, 40, 3);
-                    b.BackgroundAlpha = Clamp(b.BackgroundAlpha, 0, 1, 0.7f);
-                    b.KeybindScale = Clamp(b.KeybindScale, 0.3f, 3, 0.85f);
-                }
-                c.Boss.Scale = Clamp(c.Boss.Scale, 0.6f, 3, 1.4f);
-                c.Boss.Width = Clamp(c.Boss.Width, 200, 4000, 800);
-                c.Boss.Height = Clamp(c.Boss.Height, 4, 80, 36);
-                foreach (var l in new[] { c.Party.Light, c.Party.Full, c.Party.Raid })
-                {
-                    l.Width = Clamp(l.Width, 100, 800, 240);
-                    l.RowHeight = Clamp(l.RowHeight, 16, 120, 40);
-                }
+                Sanitize(c);
                 if (c.Version < 3)
                 {
                     // v3 : une seule case « Tout afficher » remplace les aperçus séparés
@@ -213,6 +203,83 @@ public sealed unsafe class Plugin : IDalamudPlugin
             log.Warning(e, "SayaBar : config illisible, valeurs par défaut.");
         }
         return new Config { Bars = [BarConfig.Default()] };
+    }
+
+    /// <summary>Valeurs hors bornes ramenées dans les bornes (config générale et configs de job).</summary>
+    internal static void Sanitize(Config c)
+    {
+        foreach (var b in c.Bars)
+            if (b.Rows.Count == 0) b.Rows = [.. BarConfig.NativeLayout];
+        foreach (var b in c.Bars)
+        {
+            b.IconSize = Clamp(b.IconSize, 16, 160, 56);
+            b.Spacing = Clamp(b.Spacing, 0, 40, 3);
+            b.BackgroundAlpha = Clamp(b.BackgroundAlpha, 0, 1, 0.7f);
+            b.KeybindScale = Clamp(b.KeybindScale, 0.3f, 3, 0.85f);
+        }
+        c.Boss.Scale = Clamp(c.Boss.Scale, 0.6f, 3, 1.4f);
+        c.Boss.Width = Clamp(c.Boss.Width, 200, 4000, 800);
+        c.Boss.Height = Clamp(c.Boss.Height, 4, 80, 36);
+        foreach (var l in new[] { c.Party.Light, c.Party.Full, c.Party.Raid })
+        {
+            l.Width = Clamp(l.Width, 100, 800, 240);
+            l.RowHeight = Clamp(l.RowHeight, 16, 120, 40);
+        }
+    }
+
+    // Vrai quand le menu a choisi la config éditée : le changement de job ne la remplace pas avant la fermeture.
+    private bool editing;
+
+    /// <summary>Changement de job : sa config s'il en a une, sinon la générale (config de base).</summary>
+    private void FollowJob()
+    {
+        var job = objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (job == 0 || job == Jobs.CurrentJob) return;   // 0 = écran de chargement : on garde la config en place
+        Jobs.CurrentJob = job;
+        if (!editing) UseConfigOf(job);
+    }
+
+    /// <summary>Met en place la config du job (0 = générale) ; un job sans config prend la générale.</summary>
+    private void UseConfigOf(uint job)
+    {
+        var own = job != 0 ? Jobs.Get(job) : null;
+        var next = own ?? general;
+        var id = own != null ? job : 0u;
+        if (ReferenceEquals(next, Cfg) && id == Jobs.ActiveJob) return;
+        next.Locked = Cfg.Locked;     // le menu ouvert (déverrouillage, aperçu) reste dans le même état
+        next.ShowAll = Cfg.ShowAll;
+        Cfg = next;
+        Jobs.ActiveJob = id;
+        layoutCache.Clear();
+        log.Information("[SayaBar] config utilisée : {0}", id != 0 ? Jobs.Name(id) : "générale");
+    }
+
+    /// <summary>Menu : éditer (et voir à l'écran) la config de ce job, ou la générale (0).</summary>
+    internal void EditConfigOf(uint job)
+    {
+        editing = true;
+        UseConfigOf(job);
+    }
+
+    /// <summary>Menu fermé : retour à la config du job joué.</summary>
+    internal void StopEditing()
+    {
+        editing = false;
+        UseConfigOf(Jobs.CurrentJob);
+    }
+
+    /// <summary>Copie de la config générale pour ce job, puis on l'édite.</summary>
+    internal void AddJobConfig(uint job)
+    {
+        if (job == 0 || Jobs.Has(job)) return;
+        Jobs.Add(job, general);
+        EditConfigOf(job);
+    }
+
+    internal void RemoveJobConfig(uint job)
+    {
+        Jobs.Remove(job);
+        EditConfigOf(0);
     }
 
     public void Dispose()
@@ -236,7 +303,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     internal void Save()
     {
         layoutCache.Clear();
-        Pi.SavePluginConfig(Cfg);
+        if (Jobs.ActiveJob != 0) Jobs.Save(Jobs.ActiveJob, Cfg);
+        else Pi.SavePluginConfig(Cfg);
     }
 
     private void ToggleConfig() => configWindow.Toggle();
@@ -246,6 +314,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     // Les actions se lancent sur le thread du jeu, comme une touche de barre native.
     private void OnUpdate(IFramework _)
     {
+        FollowJob();
         Party.Update();
         Units.Update();
         if (pendingClick is not { } c) return;
@@ -721,6 +790,7 @@ internal sealed class ConfigWindow : Window
         plugin.Cfg.Locked = true;
         plugin.Cfg.ShowAll = false;   // l'aperçu (faux groupe, faux boss…) ne reste jamais affiché en jeu
         plugin.Save();
+        plugin.StopEditing();         // la config du job joué reprend sa place
     }
 
     public override void Draw()
@@ -743,6 +813,10 @@ internal sealed class ConfigWindow : Window
         if (ImGui.SliderFloat(Loc.T("Taille de tout SayaBar"), ref gs, 50f, 200f, "%.0f %%")) { cfg.GlobalScale = gs / 100f; plugin.Save(); }
         ImGui.SameLine();
         if (ImGui.Button(Loc.T("100 %##global"))) { cfg.GlobalScale = 1f; plugin.Save(); }
+        var (edit, add, remove) = plugin.Jobs.DrawSelector();
+        if (add != 0) { plugin.AddJobConfig(add); return; }
+        if (remove != 0) { plugin.RemoveJobConfig(remove); return; }
+        if (edit is { } toEdit) { plugin.EditConfigOf(toEdit); return; }   // image suivante : le menu montre la config choisie
         ImGui.Separator();
 
         // Liste des barres à gauche
