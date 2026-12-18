@@ -641,7 +641,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
         if (hovered && bar.ShowTooltips)
         {
-            var name = slot->PopUpHelp.ToString();
+            // Texte du jeu = SeString : ExtractText retire les codes (couleur de rareté...) et garde les espaces insécables.
+            var name = new Lumina.Text.ReadOnly.ReadOnlySeStringSpan(slot->PopUpHelp.AsSpan()).ExtractText().Replace('\u00A0', ' ');
             if (!string.IsNullOrEmpty(name)) ImGui.SetTooltip(name);
         }
     }
